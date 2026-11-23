@@ -148,7 +148,10 @@ inventory() {
 
 changed_p() {   # changed_p <dirpath>  -> "yes" when the baseline range touched it
     [[ -z "$CHANGED" ]] && { echo no; return; }
-    if [[ "$CHANGED" == *"$1"* ]]; then echo yes; else echo no; fi
+    # Whole path components only: a bare substring test made @Subject "behind"
+    # whenever @SubjectRoster or @SubjectRegistry changed.
+    local nl=$'\n' all=$'\n'"$CHANGED"$'\n'
+    if [[ "$all" == *"$nl$1/"* || "$all" == *"$nl$1$nl"* ]]; then echo yes; else echo no; fi
 }
 
 url_for() {     # url_for <path> -> GitHub blob URL with + and @ escaped

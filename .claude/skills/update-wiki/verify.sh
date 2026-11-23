@@ -30,7 +30,9 @@ while IFS= read -r hit; do
     target="${target#\[\[}"; target="${target%\]\]}"
     target="${target##*|}"                       # [[Display|Page-Name]] -> Page-Name
     target="${target%%#*}"                       # drop any #anchor
-    target="$(echo "$target" | sed 's/^ *//; s/ *$//')"
+    # Trim spaces in bash: one sed per link is a fork each, and Git Bash forks
+    # slowly enough that thousands of links took over ten minutes.
+    target="${target#"${target%%[! ]*}"}"; target="${target%"${target##*[! ]}"}"
     [[ -z "$target" ]] && continue
     [[ -f "${target// /-}.md" ]] && continue     # GitHub treats space and - alike
     echo "  $file -> [[$target]] : no such page"
@@ -84,8 +86,8 @@ echo "links into the code repo (blob/tree URLs)"
 n=0
 while IFS= read -r hit; do
     file="${hit%%:*}"; url="${hit#*:}"
-    path="$(echo "$url" | sed -E 's#.*/(blob|tree)/master/##; s/[)#].*//')"
-    path="$(printf '%b' "${path//%/\\x}")"       # %2B -> +
+    path="${url#*/master/}"; path="${path%%[)#]*}"
+    printf -v path '%b' "${path//%/\\x}"         # %2B -> +, without a fork
     [[ -z "$path" ]] && continue
     [[ -e "$REPO/$path" ]] && continue
     echo "  $file -> $path : not in the repo"

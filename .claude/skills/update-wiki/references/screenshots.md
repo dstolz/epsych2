@@ -93,6 +93,29 @@ page, one image per `###` entry: `Parameter_Control`, `Parameter_Update`,
 `AdaptiveTraining`, `SyringePump`, `ParameterDebugger`,
 `FilenameValidator`, `BehaviorGUI_Helpers`.
 
+**Rig shots** — two images come from the lab rig's own hardware, not a generator,
+because a paradigm GUI over a live RZ6 is the one thing the simulated session
+cannot show:
+
+| Image | Embedded in |
+|---|---|
+| `AppetitiveDetectionBehaviorGUI_Rig.png` | Running-a-Session, Behavior-GUI, cl_AppetitiveDetection_BehaviorGUI-Class-Reference |
+| `RunExpt_Running.png` | Running-a-Session |
+
+They are taken by `tmp/bench_rig_preview.m` — a Preview (nothing saved) of a
+roster subject on the rig's RZ6 with `tmp/RigPreviewSubject.m` as the animal —
+after the last trial and BEFORE the session stops (`RigPreviewSubject.BeforeStopFcn`),
+so they show it running. **The hardware runs: sound plays and the pellet
+dispenser fires** on about two trials in three. Only on the rig, with no other
+session open, and only when the user has asked for hardware shots:
+
+```powershell
+matlab -batch "addpath('C:\src\epsych2\tmp'); bench_rig_preview(Subject='SUBJ-ID-1171', NumTrials=40, Screenshot='<scratch>\rig_gui.png', SessionScreenshot='<scratch>\rig_runexpt.png', Quiet=true)"
+```
+
+Look at both before copying them into `<wiki>/images/`: a shot taken after the
+session stopped shows every control greyed out.
+
 **Not generated:** none at present. (`VlcRecorderSetup.png` used to be hand-captured; its shot
 now runs numeric-only, `EnablePreview=false`, which needs no camera.)
 

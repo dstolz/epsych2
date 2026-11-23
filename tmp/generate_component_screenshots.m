@@ -630,6 +630,7 @@ end
 fig = shotFigure([420 145]);
 ps = gui.components.PhaseSelector(S.RUNTIME, phaseDir);
 ps.PhasePath = phaseDir;     % outrank any saved directory preference
+ps.SelectParametersOnLoad = false;   % likewise the saved "Always Choose Before Loading"
 ps.createGUI(fig);
 % The phase this session actually ran, when it is there; otherwise the middle
 % of whatever the folder holds.

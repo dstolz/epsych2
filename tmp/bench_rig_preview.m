@@ -53,8 +53,11 @@ function S = bench_rig_preview(options)
 %                  - the simulated subject; see RigPreviewSubject
 %   OutFile        - .mat to save the results to. Default: a dated file in
 %                    tempdir, named in the report
-%   Screenshot     - .png to write of the behavior GUI as the session left it
-%   Quiet          - no printed report. Default false
+%   Screenshot     - .png to write of the behavior GUI after the last trial,
+%                    taken before the session is stopped
+%   SessionScreenshot - .png to write of the RunExpt session window, taken at
+%                    the same moment
+%   Quiet         - no printed report. Default false
 %
 % Returns the results struct bench_rig_report reads; S.Outcome is 'complete'
 % when every trial ran.
@@ -78,6 +81,7 @@ arguments
     options.Seed (1,1) double = 1
     options.OutFile (1,1) string = ""
     options.Screenshot (1,1) string = ""
+    options.SessionScreenshot (1,1) string = ""
     options.Quiet (1,1) logical = false
 end
 assert(isfield(options, 'Subject'), 'bench_rig_preview:NoSubject', ...
@@ -175,6 +179,11 @@ end
 % This function only waits from here. Everything that reads the runtime is
 % in the simulated subject's timer callback; a pause loop and a MATLAB left
 % idle at its prompt measured the same.
+% Screenshots are taken after the last trial but before the session stops,
+% so they show it running rather than greyed out at Idle.
+if strlength(options.Screenshot) > 0 || strlength(options.SessionScreenshot) > 0
+    sim.BeforeStopFcn = @() localCapture(rx, figuresBefore, options.Screenshot, options.SessionScreenshot);
+end
 sim.start();
 limit = tic;
 while ~sim.Finished && toc(limit) < sim.MaxSeconds + 240
@@ -197,10 +206,6 @@ if ~isempty(gui)
     if ~isempty(ax)
         ri = rendererinfo(ax(1));
         S.Info.Renderer = string(ri.GraphicsRenderer) + " | " + string(ri.RendererDevice);
-    end
-    if strlength(options.Screenshot) > 0
-        drawnow
-        exportapp(gui(1), char(options.Screenshot));
     end
 end
 if ispc
@@ -319,6 +324,19 @@ for k = 1:numel(groups)
     end
     added = setdiff(fieldnames(getpref(g)), names);
     if ~isempty(added), rmpref(g, added); end
+end
+end
+
+
+function localCapture(rx, figuresBefore, guiFile, sessionFile)
+% The behavior GUI and the session window as they stand mid-session.
+drawnow
+if strlength(guiFile) > 0
+    gui = localOpened(rx, figuresBefore);
+    if ~isempty(gui), exportapp(gui(1), char(guiFile)); end
+end
+if strlength(sessionFile) > 0
+    exportapp(rx.H.figure1, char(sessionFile));
 end
 end
 

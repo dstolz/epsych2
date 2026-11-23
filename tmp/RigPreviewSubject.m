@@ -40,6 +40,7 @@ classdef RigPreviewSubject < handle
     %   Finished - true once the session has been stopped and collected
     %   Outcome  - 'complete', or why it ended early
     %   Results  - struct, filled when Finished; see bench_rig_report
+    %   BeforeStopFcn - called after the last trial, before the session stops
     %
     % Methods:
     %   start    - step onto the platform and begin
@@ -61,6 +62,12 @@ classdef RigPreviewSubject < handle
         Finished (1,1) logical = false
         Outcome (1,:) char = ''
         Results (1,1) struct = struct()
+    end
+
+    properties
+        % Called with no arguments after the last trial and BEFORE the
+        % session is stopped, so a screenshot shows the session running.
+        BeforeStopFcn = []
     end
 
     properties (Constant)
@@ -363,6 +370,13 @@ classdef RigPreviewSubject < handle
             if obj.Ready_
                 obj.P_.TrialDelivery.Value = false;
                 obj.P_.ManualTrigger.Value = false;
+            end
+            if ~isempty(obj.BeforeStopFcn)
+                try
+                    obj.BeforeStopFcn();
+                catch ME
+                    vprintf(0, 1, ME);
+                end
             end
             % Stop the session as the window's Stop control does.
             obj.RX.halt();

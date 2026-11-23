@@ -207,6 +207,7 @@ gui.components.Parameter_Monitor(mg, [rt.find_parameter('InTrial'), rt.find_para
 right = uipanel(g, 'Title', 'Phase Selector');
 ps = gui.components.PhaseSelector(rt, phaseDir);
 ps.PhasePath = phaseDir;
+ps.SelectParametersOnLoad = false;   % the machine's pref would relabel Load as "Load..."
 ps.createGUI(right);
 
 cleanupFcn = @() delete(ps);

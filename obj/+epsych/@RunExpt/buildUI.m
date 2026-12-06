@@ -7,13 +7,30 @@ function buildUI(self)
 
 fpos = epsych.RunExpt.getSavedFigurePosition([100 100 800 400]);
 info = EPsychInfo();
-figureName = 'EPsych';
-if ~isempty(info.latestTag)
-    figureName = sprintf('EPsych %s',info.latestTag);
+% The title bar says which code this window runs, commit included: with a
+% version chosen in View > EPsych Version..., or two checkouts on one machine,
+% it is otherwise impossible to tell which code a session came from.
+try
+    running = epsych.VersionManager.running();
+catch ME
+    vprintf(2,1,ME);
+    running = struct('IsManaged',false,'Ref','','Commit','');
 end
-% Name the worktree in the title bar: with two checkouts open it is otherwise
-% impossible to tell which code a running session came from.
-if ~isempty(info.worktree)
+shortCommit = running.Commit(1:min(7,end));
+if running.IsManaged
+    % A chosen version is named by what the operator chose it as. Its latest
+    % reachable tag would misname a branch or a commit after a release.
+    figureName = sprintf('EPsych "%s" (chosen version)',running.Ref);
+else
+    figureName = 'EPsych';
+    if ~isempty(info.latestTag)
+        figureName = sprintf('EPsych %s',info.latestTag);
+    end
+end
+if ~isempty(shortCommit)
+    figureName = sprintf('%s @ %s',figureName,shortCommit);
+end
+if ~running.IsManaged && ~isempty(info.worktree)
     figureName = sprintf('%s [%s]',figureName,info.worktree);
 end
 

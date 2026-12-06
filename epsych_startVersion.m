@@ -74,7 +74,6 @@ addpath(folder);
 % then name this checkout's file again -- so stand in the version's folder for
 % the call.
 previous = cd(folder);
-goBack = onCleanup(@() cd(previous));
 
 try
     subdirs = epsych_startup(folder, showsplash);
@@ -85,6 +84,13 @@ catch ME
     note = sprintf('EPsych version "%s" failed to start (%s), so %s was started instead.', ...
         label, ME.message, homeRoot);
     fprintf(2, '\n%s\n', note);
+end
+
+% Go back to the folder MATLAB stood in -- unless the version started and that
+% folder is this checkout or inside it: the current folder outranks the path,
+% so this checkout's root-level files would then shadow the version's.
+if ~handled || ~isUnder(previous, homeRoot)
+    cd(previous);
 end
 
 end
@@ -104,17 +110,22 @@ b = normalisePath(b);
 if ispc, tf = strcmpi(a, b); else, tf = strcmp(a, b); end
 end
 
-function removeTree(root)
-% Remove ROOT and every path entry below it (separator-anchored, so a sibling
-% "<root>-versions" folder is left alone).
-entries = strsplit(path, pathsep);
-entries = entries(~cellfun(@isempty, entries));
+function tf = isUnder(p, root)
+% True when P is ROOT or inside it (separator-anchored, so a sibling
+% "<root>-versions" folder is not inside "<root>").
 prefix = [normalisePath(root) filesep];
 if ispc
-    under = cellfun(@(e) strncmpi([normalisePath(e) filesep], prefix, numel(prefix)), entries);
+    tf = strncmpi([normalisePath(p) filesep], prefix, numel(prefix));
 else
-    under = cellfun(@(e) strncmp([normalisePath(e) filesep], prefix, numel(prefix)), entries);
+    tf = strncmp([normalisePath(p) filesep], prefix, numel(prefix));
 end
+end
+
+function removeTree(root)
+% Remove ROOT and every path entry below it.
+entries = strsplit(path, pathsep);
+entries = entries(~cellfun(@isempty, entries));
+under = cellfun(@(e) isUnder(e, root), entries);
 if ~any(under), return; end
 ws = warning('off', 'MATLAB:rmpath:DirNotFound');
 rmpath(strjoin(entries(under), pathsep));

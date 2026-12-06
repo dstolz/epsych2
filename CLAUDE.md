@@ -591,16 +591,36 @@ Rules that matter:
     never inside the checkout). Its submodules are worktrees of the HOME
     checkout's submodule repos at the pinned commits (offline; fetched only
     if missing). A copy at the same commit is reused.
-  - **Applied at the next MATLAB start only**, since loaded class definitions
-    would mix trees. The choice is pref `EPsych/RunVersion`. A BARE
-    `epsych_startup` (startup.m, the prompt) calls the root-level
-    `epsych_startVersion`, which takes home off the path, cds into the copy
-    (the current folder outranks the path, and `run()` stands in home) and
-    calls the COPY's `epsych_startup(folder, showsplash)`. It is a separate
+  - **The choice is pref `EPsych/RunVersion`**, followed at every MATLAB
+    start. A BARE `epsych_startup` (startup.m, the prompt) calls the
+    root-level `epsych_startVersion`, which takes home off the path, cds into
+    the copy (the current folder outranks the path, and `run()` stands in
+    home) and calls the COPY's `epsych_startup(folder, showsplash)`; it
+    stays in the copy afterwards if MATLAB stood inside home, or home's
+    root-level files would shadow the copy's. It is a separate
     file because inside `epsych_startup.m` that name means the file itself.
     No hand-off for a named root, or when code INSIDE the checkout called it
     (`calledFromInside`: every `tmp/smoke_test_*` bootstraps with `run()`).
     A missing or failing copy falls back to home, loudly.
+  - **Switch Now** (`epsych_switchVersion`, root-level) switches the RUNNING
+    MATLAB too: from a one-shot timer (so no caller object is on the stack)
+    it closes every figure through its own close request — any that stays
+    open aborts the switch — deletes RunExpt (releasing hardware), runs
+    `evalin('base','clear classes')`, and only then changes the path and runs
+    the chosen tree's `epsych_startup(folder,false)` and `epsych.RunExpt`.
+    The check that makes it safe: a class still in memory when the path
+    changes keeps its OLD definition, so after the clear every class in
+    `inmem` is attributed with `which` (while the old tree is still on the
+    path) and ANY survivor from the running tree aborts before the path
+    moves — the old tree restarts and the operator is asked to restart
+    MATLAB. A plain function, not a method, because nothing in a package is
+    callable between the clear and the next startup (vprintf included); a
+    deleted handle in a local variable still counts as an instance, hence
+    the small local helpers. A target that fails to start is unloaded the
+    same way, the old tree restarts, and the previous choice is restored.
+    Not reset by it: COM wrappers, .NET assemblies, MEX.
+  - RunExpt's title names the running code: `EPsych "<ref>" (chosen
+    version) @ <commit7>`, or `EPsych <latestTag> @ <commit7>` for home.
   - **The floor**: a commit is selectable only if its tree holds
     `obj/+epsych/@VersionManager/VersionManager.m` (`FLOOR_FILE`), so every
     selectable version has the chooser and the hand-off, i.e. a way back. A

@@ -2,8 +2,8 @@ classdef VersionSelector < handle
     % gui.VersionSelector
     % obj = gui.VersionSelector()
     % obj = gui.VersionSelector(RunExpt = rx)
-    % Choose the EPsych version -- a release tag, a branch, or a commit -- that
-    % the next MATLAB start runs. Opened from RunExpt's View > EPsych
+    % Choose the EPsych version -- a release tag, a branch, or a commit -- this
+    % rig runs, and switch to it. Opened from RunExpt's View > EPsych
     % Version... and from the Version Info dialog.
     %
     % One row per release tag (newest first), one for this checkout (the
@@ -14,12 +14,16 @@ classdef VersionSelector < handle
     % be typed in.
     %
     % Choosing checks the version out into a copy of its own beside this
-    % checkout (once; later choices reuse it) and records the choice. Nothing
-    % changes until MATLAB is restarted: MATLAB keeps class definitions in
-    % memory, so a session cannot safely change code under itself. Choosing a
-    % version older than the one running asks first, because the files every
-    % version shares -- the subject roster above all -- lose fields when an
-    % older version saves them.
+    % checkout (once; later choices reuse it) and records the choice for every
+    % later MATLAB start. "Switch Now" then also switches this MATLAB session
+    % (epsych_switchVersion): every window closes, the workspace and class
+    % definitions are cleared, and RunExpt reopens on the chosen version --
+    % or, if the old version's classes cannot all be unloaded, reopens on the
+    % old one and asks for a MATLAB restart, since a session must never run a
+    % mixture of two versions. "At Next MATLAB Start" records the choice only.
+    % Choosing a version older than the one running asks first, because the
+    % files every version shares -- the subject roster above all -- lose
+    % fields when an older version saves them.
     %
     % Only between sessions: every action runs git on the MATLAB thread, the
     % thread the trial loop's timer uses. The constructor refuses while
@@ -213,7 +217,7 @@ classdef VersionSelector < handle
                 switching = info.IsManaged;
             end
             if switching
-                nextText = [nextText '. Restart MATLAB to switch.'];
+                nextText = [nextText '. Choose it again and Switch Now, or restart MATLAB, to switch.'];
             end
             obj.H.next.Text = ['At the next MATLAB start: ' nextText];
 
@@ -260,13 +264,13 @@ classdef VersionSelector < handle
             uilabel(refGrid, 'Text', 'Or name one:');
             obj.H.ref = uieditfield(refGrid, 'text', ...
                 'Placeholder', 'tag, branch or commit, e.g. v2.7.0, master, 0ac0841');
-            obj.H.useRef = uibutton(refGrid, 'Text', 'Use at Next Start...', ...
+            obj.H.useRef = uibutton(refGrid, 'Text', 'Use This Version...', ...
                 'ButtonPushedFcn', @(~,~) obj.useRef_());
 
             btnGrid = uigridlayout(g, [1 5]);
             btnGrid.ColumnWidth = {'fit', 'fit', 'fit', '1x', 90};
             btnGrid.Padding = [0 0 0 0];
-            obj.H.use = uibutton(btnGrid, 'Text', 'Use Selected at Next Start...', ...
+            obj.H.use = uibutton(btnGrid, 'Text', 'Use Selected Version...', ...
                 'ButtonPushedFcn', @(~,~) obj.useSelected_());
             obj.H.remove = uibutton(btnGrid, 'Text', 'Remove Copy...', ...
                 'Tooltip', 'Delete the checked-out copy of the selected version', ...
@@ -283,7 +287,8 @@ classdef VersionSelector < handle
             uilabel(g, 'WordWrap', 'on', 'FontAngle', 'italic', ...
                 'FontColor', [0.40 0.40 0.40], ...
                 'Text', ['A chosen version runs from its own copy beside this checkout, which ' ...
-                    'is never changed, and takes effect at the next MATLAB start (startup.m ' ...
+                    'is never changed. Switch Now restarts EPsych in this MATLAB session; ' ...
+                    'either way the choice holds for every later MATLAB start (startup.m ' ...
                     'calling epsych_startup with no arguments). Versions from before this ' ...
                     'window existed cannot be chosen: they would have no way back. The ' ...
                     'subject roster, protocols, phases and data folders are shared by every ' ...
@@ -366,15 +371,18 @@ classdef VersionSelector < handle
             else
                 where = sprintf('It runs from its copy at:\n%s', folder);
             end
+            canSwitch = ~localSame(folder, obj.Info_.Root);
 
-            msg = sprintf(['EPsych "%s" (%s) will run from the next MATLAB start on.\n\n' ...
+            msg = sprintf(['EPsych "%s" (%s) becomes the version this rig runs.\n\n' ...
                 '%s\n\nThis checkout is not changed, and the choice can be changed back ' ...
                 'here at any time.'], ref, localShort(commit), where);
-            if ~obj.confirm_(msg, commit, 'Use This Version'), return; end
+            previous = localRawChoice();
+            answer = obj.confirm_(msg, commit, canSwitch);
+            if isempty(answer), return; end
 
             obj.busy_(true, sprintf('Checking out EPsych "%s" -- this can take a minute ...', ref));
             try
-                epsych.VersionManager.select(ref, Commit = commit);
+                sel = epsych.VersionManager.select(ref, Commit = commit);
             catch ME
                 obj.busy_(false);
                 vprintf(0, 1, ME);
@@ -383,8 +391,15 @@ classdef VersionSelector < handle
             end
             obj.refreshQuietly_();
             obj.busy_(false);
-            obj.setStatus_(sprintf(['EPsych "%s" will run at the next MATLAB start. Restart ' ...
-                'MATLAB to switch.'], ref));
+
+            if strcmp(answer, 'now')
+                obj.switch_(sel.Folder, sprintf('EPsych "%s"', ref), previous);
+            elseif canSwitch
+                obj.setStatus_(sprintf(['EPsych "%s" will run at the next MATLAB start. Restart ' ...
+                    'MATLAB to switch.'], ref));
+            else
+                obj.setStatus_(sprintf('EPsych "%s" is running now and runs at the next start too.', ref));
+            end
         end
 
         function chooseHome_(obj)
@@ -395,24 +410,45 @@ classdef VersionSelector < handle
             end
             homeCommit = '';
             if ~isempty(obj.Rows), homeCommit = obj.Rows(1).Commit; end
+            canSwitch = obj.Info_.IsManaged;
 
-            msg = sprintf(['This checkout (%s) will run from the next MATLAB start on:\n%s'], ...
+            msg = sprintf('This checkout (%s) becomes the version this rig runs:\n%s', ...
                 localShort(homeCommit), obj.Home);
-            if ~obj.confirm_(msg, homeCommit, 'Use This Checkout'), return; end
+            previous = localRawChoice();
+            answer = obj.confirm_(msg, homeCommit, canSwitch);
+            if isempty(answer), return; end
 
             epsych.VersionManager.clearSelection();
             obj.refreshQuietly_();
-            if obj.Info_.IsManaged
+            if strcmp(answer, 'now')
+                obj.switch_(obj.Home, 'this checkout', previous);
+            elseif canSwitch
                 obj.setStatus_('This checkout will run at the next MATLAB start. Restart MATLAB to switch.');
             else
-                obj.setStatus_('This checkout will run at the next MATLAB start.');
+                obj.setStatus_('This checkout is running now and runs at the next start too.');
             end
         end
 
-        function tf = confirm_(obj, msg, commit, okLabel)
-            % Ask before choosing, and warn first when the choice is not a
-            % move forward from what is running: an older version saving a
-            % shared file drops the fields it does not know.
+        function switch_(obj, folder, label, previous)
+            % Hand over to epsych_switchVersion, which closes this window
+            % (and every other) from a timer once this callback has returned.
+            obj.setStatus_(sprintf('Switching to %s ...', label));
+            try
+                epsych_switchVersion(folder, Label = label, PreviousChoice = previous);
+            catch ME
+                vprintf(0, 1, ME);
+                obj.alert_(sprintf(['%s\n\nIt is still chosen for the next MATLAB start; ' ...
+                    'restart MATLAB to switch.'], ME.message), 'error');
+                obj.setStatus_('');
+            end
+        end
+
+        function answer = confirm_(obj, msg, commit, canSwitch)
+            % Ask before choosing: 'now' (switch this MATLAB session too),
+            % 'next' (record the choice only), or '' (cancelled). Warns first
+            % when the choice is not a move forward from what is running: an
+            % older version saving a shared file drops the fields it does not
+            % know.
             icon = 'question';
             rel = "unknown";
             try
@@ -439,10 +475,25 @@ classdef VersionSelector < handle
                     'the roster.'], msg, what);
             end
 
-            answer = uiconfirm(obj.Figure, msg, gui.VersionSelector.TITLE, ...
-                'Options', {okLabel, 'Cancel'}, ...
-                'DefaultOption', 2, 'CancelOption', 2, 'Icon', icon);
-            tf = strcmp(answer, okLabel);
+            if canSwitch
+                msg = sprintf(['%s\n\nSwitch Now restarts EPsych in this MATLAB session: ' ...
+                    'every figure window closes (a window with unsaved work may ask first), ' ...
+                    'the MATLAB workspace is cleared, and RunExpt reopens on the chosen ' ...
+                    'version. Subjects in the current session must be added again. At Next ' ...
+                    'MATLAB Start changes nothing until MATLAB is restarted.'], msg);
+                options = {'Switch Now', 'At Next MATLAB Start', 'Cancel'};
+                values = {'now', 'next', ''};
+            else
+                options = {'Use This Version', 'Cancel'};
+                values = {'next', ''};
+            end
+            default = 1;
+            if strcmp(icon, 'warning'), default = numel(options); end
+
+            choice = uiconfirm(obj.Figure, msg, gui.VersionSelector.TITLE, ...
+                'Options', options, 'DefaultOption', default, ...
+                'CancelOption', numel(options), 'Icon', icon);
+            answer = values{strcmp(options, choice)};
         end
 
         function remove_(obj)
@@ -546,6 +597,14 @@ end
 function r = localRow(kind, label, ref, commit, date, folder, selectable, reason)
 r = struct('Kind', kind, 'Label', label, 'Ref', ref, 'Commit', commit, ...
     'Date', date, 'Folder', folder, 'Selectable', logical(selectable), 'Reason', reason);
+end
+
+function v = localRawChoice()
+% Preference EPsych/RunVersion exactly as stored, [] when absent: a switch that
+% fails puts it back, and selection() would drop any field a newer version
+% added to it.
+v = [];
+if ispref('EPsych', 'RunVersion'), v = getpref('EPsych', 'RunVersion'); end
 end
 
 function s = localShort(commit)

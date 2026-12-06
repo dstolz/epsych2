@@ -3,15 +3,17 @@ function smoke_test_version_manager()
 % epsych.VersionManager over this repository: the floor, a real checkout of
 % HEAD (with its submodules) into a temporary folder, the link back to this
 % checkout, the listing, removal refusing a copy that holds an IGNORED file,
-% and the startup hand-off's guards -- including that a script inside this
-% checkout never hands over to a chosen version.
+% the startup hand-off's guards -- including that a script inside this
+% checkout never hands over to a chosen version -- and Switch Now's refusals.
 %
 % Needs git on the PATH, this checkout's submodules initialized, HEAD
 % committed with epsych.VersionManager in it (a commit without it is below the
 % floor by definition), and history back to a commit without it (not a
 % depth-1 clone, whose only commit is its own root). What it cannot prove from inside one MATLAB is the
-% positive hand-off -- a fresh MATLAB starting the chosen version -- which is
-% checked by hand: see documentation/epsych/epsych_VersionManager.md.
+% positive hand-off -- a fresh MATLAB starting the chosen version -- and a
+% Switch Now that goes ahead (it closes every window and clears the
+% workspace, this test's included), which are checked by hand: see
+% documentation/epsych/epsych_VersionManager.md.
 %
 % The version copies go in a temporary folder passed as Parent, never through
 % preference EPsych/VersionsFolder. EPsych/RunVersion is set only for the few
@@ -20,7 +22,8 @@ function smoke_test_version_manager()
 %
 %   matlab -batch "run('C:\src\epsych2\tmp\smoke_test_version_manager.m')"
 %
-% See also: epsych.VersionManager, gui.VersionSelector, epsych_startVersion
+% See also: epsych.VersionManager, gui.VersionSelector, epsych_startVersion,
+%           epsych_switchVersion
 
 here = fileparts(mfilename('fullpath'));
 REPO = fileparts(here);
@@ -225,6 +228,25 @@ catch ME
     fprintf('FAIL: G. %s\n', ME.message);
 end
 
+% ===== H. Switch Now's refusals ==========================================
+% Only the refusals: a switch that went ahead would close every window and
+% clear the workspace, this test's included. Each refusal throws before the
+% timer that would do the switch is created, which is checked too -- and a
+% timer that was created anyway is stopped before it can fire.
+try
+    notACheckout = fullfile(scratch, 'not-a-checkout');
+    mkdir(notACheckout);
+    localExpectError(@() epsych_switchVersion(notACheckout), 'epsych:switchVersion:NotACheckout');
+    localNoSwitchTimer();
+    localExpectError(@() epsych_switchVersion(REPO), 'epsych:switchVersion:AlreadyRunning');
+    localNoSwitchTimer();
+    fprintf('PASS: H. Switch Now refuses a non-checkout and the running tree\n');
+catch ME
+    localNoSwitchTimer();
+    failures{end+1} = sprintf('H. switch refusals: %s', ME.message);
+    fprintf('FAIL: H. %s\n', ME.message);
+end
+
 fprintf('\n');
 if isempty(failures)
     fprintf('All epsych.VersionManager checks passed.\n');
@@ -244,6 +266,17 @@ catch ME
     return
 end
 error('smoke_test_version_manager:NoError', 'expected error %s, got none', id);
+end
+
+function localNoSwitchTimer()
+% A switch timer left behind would close every window and clear the
+% workspace in 0.25 s: stop it first, then fail.
+t = timerfindall('Name', 'EPsychVersionSwitch');
+if isempty(t), return; end
+stop(t);
+delete(t);
+error('smoke_test_version_manager:SwitchScheduled', ...
+    'epsych_switchVersion scheduled a switch it should have refused');
 end
 
 function v = localGetPref(group, name)

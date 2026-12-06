@@ -3,8 +3,8 @@ function reportVersionSelection_(self)
 % Say so when the EPsych this window runs is not the version chosen for the
 % next MATLAB start (epsych.VersionManager).
 %
-% Expected for the rest of the MATLAB session after a choice is made, since a
-% choice takes effect only at the next start. Otherwise it means the choice was
+% Expected for the rest of the MATLAB session after a choice made with "At Next
+% MATLAB Start", which takes effect only then. Otherwise it means the choice was
 % not followed -- startup.m names a root (epsych_startup('C:\...')), or does
 % not call epsych_startup at all -- and the operator is about to run code they
 % did not choose. Either way the session's data records the code that actually
@@ -41,7 +41,8 @@ else
 end
 
 vprintf(1, '%s', msg);
-self.setStatus(msg, 'Restart MATLAB to run the chosen version (View > EPsych Version...).');
+self.setStatus(msg, ['To run it now, choose it again in View > EPsych Version... and ' ...
+    'press Switch Now, or restart MATLAB.']);
 end
 
 % -------------------------------------------------------------------------

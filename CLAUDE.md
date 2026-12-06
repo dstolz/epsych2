@@ -580,6 +580,53 @@ Rules that matter:
   items call it after a confirmation; a phase whose parameters mostly do not
   exist in the protocol (`LooksForeign`) or that is newer than the target is
   refused. Standing proof `tmp/smoke_test_phase_update.m`
+- **epsych.VersionManager** + **gui.VersionSelector**: run a chosen EPsych
+  version (release tag, branch, or commit) and go back, from RunExpt's
+  **View > EPsych Version...** (also Version Info's Change Version...).
+  Static/headless core plus the window; every call runs git on the MATLAB
+  thread, so both refuse during a session. Things a reader would otherwise
+  re-derive:
+  - **Never checked out in place.** A version is a detached `git worktree` at
+    `<checkout>-versions/<ref>_<commit12>` (pref `EPsych/VersionsFolder`,
+    never inside the checkout). Its submodules are worktrees of the HOME
+    checkout's submodule repos at the pinned commits (offline; fetched only
+    if missing). A copy at the same commit is reused.
+  - **Applied at the next MATLAB start only**, since loaded class definitions
+    would mix trees. The choice is pref `EPsych/RunVersion`. A BARE
+    `epsych_startup` (startup.m, the prompt) calls the root-level
+    `epsych_startVersion`, which takes home off the path, cds into the copy
+    (the current folder outranks the path, and `run()` stands in home) and
+    calls the COPY's `epsych_startup(folder, showsplash)`. It is a separate
+    file because inside `epsych_startup.m` that name means the file itself.
+    No hand-off for a named root, or when code INSIDE the checkout called it
+    (`calledFromInside`: every `tmp/smoke_test_*` bootstraps with `run()`).
+    A missing or failing copy falls back to home, loudly.
+  - **The floor**: a commit is selectable only if its tree holds
+    `obj/+epsych/@VersionManager/VersionManager.m` (`FLOOR_FILE`), so every
+    selectable version has the chooser and the hand-off, i.e. a way back. A
+    file, not a hash, so it survives a squash merge; `MINIMUM_COMMIT` raises it.
+  - **Lab data follows home**: `EPsychInfo.homeRoot` (= `root` unless this tree
+    is a chosen copy) for the crash-recovery `DATA` folder (ExptDispatch,
+    SessionFiles.locations, SelfTest H2), the `cl_AppetitiveDetection` phase
+    library, and granary's `LogRoot`. The copy's link to home is
+    `epsych-version.json` in its git ADMIN folder, never a file in the tree.
+    `EPsychInfo.root` became the class file's own location (was
+    `which('epsych_startup')`, which the current folder could redirect to
+    another checkout, recording the wrong `chksum` in saved data).
+  - **Going back is not free**: roster fields are additive (`FORMAT_VERSION`
+    stays 1) and an older build's `normalize_` drops unknown ones, so its next
+    roster write removes them for everyone. The window warns before any choice
+    that is not a move forward (`relation`).
+  - **Removal is never forced**, and refuses any copy with modified,
+    untracked OR IGNORED files: `git worktree remove` deletes ignored files
+    (logs, saved phases) silently. Submodule worktrees are removed first and
+    their folders recreated empty, or git refuses the superproject.
+  - **Cross-version contract** (fields may only be added): the pref struct
+    (`Folder`, `Home` required), the JSON record (`Ref`, `Commit`, `Home`),
+    and `epsych_startup(rootdir, showsplash)` with a named root never handing
+    over. Standing proof `tmp/smoke_test_version_manager.m`; the positive
+    hand-off needs a fresh MATLAB and is checked by hand
+    (documentation/epsych/epsych_VersionManager.md)
 - **PRGMSTATE** (top-level class in obj/PRGMSTATE.m): Session state enumeration
 
 #### obj/+hw/ – Hardware Abstraction Layer

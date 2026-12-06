@@ -18,6 +18,19 @@ commitText = self.formatVersionTimestamp(E.commitTimestamp);
 worktreeText = E.worktree;
 showWorktree = ~isempty(worktreeText);
 
+% A version chosen in this window's View > EPsych Version... names itself, and
+% the checkout it was chosen from: that is where its data folders are.
+chosenText = '';
+try
+    vinfo = epsych.VersionManager.running();
+    if vinfo.IsManaged
+        chosenText = sprintf('%s (chosen in %s)', vinfo.Ref, vinfo.Home);
+    end
+catch ME
+    vprintf(2,1,ME);
+end
+showChosen = ~isempty(chosenText);
+
 fig = uifigure('Name','EPsych Version Info', ...
     'Tag','RunExptVersionInfo', ...
     'Position',[100 100 560 520], ...
@@ -59,7 +72,7 @@ cardPanel = uipanel(rootGrid,'BorderType','none', ...
     'Scrollable','on');
 cardPanel.Layout.Row = 2;
 
-nRows = 9 + showWorktree;
+nRows = 9 + showWorktree + showChosen;
 
 cardGrid = uigridlayout(cardPanel,[nRows 2]);
 cardGrid.ColumnWidth = {140,'1x'};
@@ -76,6 +89,10 @@ self.addVersionInfoRow(cardGrid,4,'Copyright',E.Copyright);
 self.addVersionInfoRow(cardGrid,5,'Latest Commit',commitText);
 self.addVersionInfoRow(cardGrid,6,'Checksum',checksumText);
 row = 6;
+if showChosen
+    row = row + 1;
+    self.addVersionInfoRow(cardGrid,row,'Chosen Version',chosenText);
+end
 if showWorktree
     row = row + 1;
     self.addVersionInfoRow(cardGrid,row,'Worktree',worktreeText);
@@ -87,9 +104,9 @@ self.addVersionInfoLinkRow(cardGrid,row+2,'History', ...
 self.addVersionInfoLinkRow(cardGrid,row+3,'Wiki', ...
     'Repository Wiki',E.WikiURL);
 
-footerGrid = uigridlayout(rootGrid,[1 2]);
+footerGrid = uigridlayout(rootGrid,[1 3]);
 footerGrid.Layout.Row = 3;
-footerGrid.ColumnWidth = {'1x',90};
+footerGrid.ColumnWidth = {'1x',130,90};
 footerGrid.RowHeight = {'1x'};
 footerGrid.Padding = [0 0 0 0];
 footerGrid.BackgroundColor = fig.Color;
@@ -98,6 +115,11 @@ uilabel(footerGrid, ...
     'Text','Links open in your default browser.', ...
     'FontAngle','italic', ...
     'FontColor',[0.35 0.39 0.46]);
+
+uibutton(footerGrid,'push', ...
+    'Text','Change Version...', ...
+    'Tooltip','Choose the EPsych release, branch or commit the next MATLAB start runs', ...
+    'ButtonPushedFcn', @(~,~) self.OpenVersionSelector);
 
 uibutton(footerGrid,'push', ...
     'Text','Close', ...

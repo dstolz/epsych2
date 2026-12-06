@@ -194,9 +194,11 @@ obj.ParameterMonitor = obj.register(gui.components.Parameter_Monitor(panelMonito
 
 % PHASE SELECTION ------------------------------------------
 % Phase definitions are shared with the original GUI_B implementation.
-PhasePath = fullfile(EPsychInfo.root,'paradigms','BehaviorGUIs','@cl_AppetitiveDetection_BehaviorGUI','Phases');
+% homeRoot, not root: the phase library is the lab's data, kept untracked in the
+% checkout, and a version chosen in RunExpt runs from a copy that has none.
+PhasePath = fullfile(EPsychInfo.homeRoot,'paradigms','BehaviorGUIs','@cl_AppetitiveDetection_BehaviorGUI','Phases');
 if ~isfolder(PhasePath)
-    PhasePath = fullfile(EPsychInfo.root,'cl','@cl_AppetitiveDetection_GUI_B','Phases'); % pre-rename layout
+    PhasePath = fullfile(EPsychInfo.homeRoot,'cl','@cl_AppetitiveDetection_GUI_B','Phases'); % pre-rename layout
 end
 
 % Built unconditionally: gui.components.PhaseSelector tolerates a missing or empty phase

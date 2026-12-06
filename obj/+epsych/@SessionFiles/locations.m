@@ -81,7 +81,9 @@ L.VideoRoots = epsych.SessionFiles.uniquePaths_(video);
 
 % Where ep_TimerFcn_Start writes the recovery seed: the runtime's TempDataDir
 % when a session set one, otherwise the default ExptDispatch gives it.
-L.RecoveryDir = string(fullfile(fileparts(EPsychInfo.root), 'DATA'));
+% homeRoot, not root: a version chosen in RunExpt runs from its own copy of the
+% code, and its recovery seeds belong with every other session's.
+L.RecoveryDir = string(fullfile(fileparts(EPsychInfo.homeRoot), 'DATA'));
 if hasRunExpt
     t = string(rx.RUNTIME.TempDataDir);
     if strlength(t) > 0 && isfolder(t)

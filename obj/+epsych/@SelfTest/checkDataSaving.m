@@ -37,8 +37,7 @@ results = [results epsych.SelfTest.withTime(r, toc(t))];
 t = tic;
 tempDataDir = char(self.RunExpt.RUNTIME.TempDataDir);
 if isempty(tempDataDir) || ~isfolder(tempDataDir)
-    E = EPsychInfo;
-    tempDataDir = fullfile(fileparts(E.root), 'DATA');
+    tempDataDir = fullfile(fileparts(EPsychInfo.homeRoot), 'DATA');
 end
 r = localCheckWritable("H2_TempDataDir", GROUP, "Crash-recovery path", tempDataDir, ...
     "The run-time data directory is created beside the repository; check permissions on its parent.");

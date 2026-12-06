@@ -98,6 +98,7 @@ classdef RunExpt < handle
         OpenSelfTest(self)              % Open the pre-flight self-test window
         OpenParameterDebugger(self)     % Open the parameter debugger window
         OpenMetricsExplorer(self)       % Open the psychophysics metrics explorer window
+        OpenVersionSelector(self)       % Open the window choosing the EPsych version the next MATLAB start runs
         OpenSubjectManager(self)        % Open the Subjects & Projects manager window
         OpenSessionForReview(self, datafile) % Reopen a saved session in its behavior GUI
         ShowSubjectInManager(self, idx) % Open the manager with the selected session subject revealed
@@ -249,6 +250,7 @@ classdef RunExpt < handle
             self.FUNCS = self.GetDefaultFuncs;
             self.ClearConfig
             self.UpdateGUIstate
+            self.reportVersionSelection_
             self.DefaultDataPath = getpref('RunExpt','DataPath',cd);
             self.PATHS = self.GetDefaultPaths;
             % The rig's choice, the same value buildUI seeded the toggle from.
@@ -614,6 +616,7 @@ classdef RunExpt < handle
         UpdateVideoLiveViewUI_(self)                        % Sync the live-view menu item and bottom-bar banner with VideoLiveViewActive_
         promptForDataPath_(self)                            % Ask for the default data directory when the DataPath preference was never set
         txt = issueEnvironmentText_(self)                   % Build the Environment block of a GitHub bug report
+        reportVersionSelection_(self)                       % Say so when the running EPsych is not the version chosen for the next start
 
         function raisePriority_(~)
             % raisePriority_(self)

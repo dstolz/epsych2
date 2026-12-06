@@ -39,6 +39,12 @@ These properties can be read from outside the class but cannot be set externally
 - `worktree`: Name of the git worktree backing this checkout, as git records it under `.git/worktrees`. Empty for a repository's main working tree.
 - `meta`: Struct snapshot combining core metadata fields with a current timestamp.
 
+### Static methods
+
+- `root`: The EPsych tree this class was loaded from, taken from the class file's own location. It used to be `fileparts(which('epsych_startup'))`, but `which` gives MATLAB's current folder precedence over the path, so with the current folder inside another checkout it named that checkout -- and `chksum`, which every saved session records, then described the wrong code.
+- `homeRoot`: The checkout the running version was chosen from. Equal to `root` except in a version made by `epsych.VersionManager`, where it is the checkout that version was selected in. Lab data found relative to the code -- the crash-recovery `DATA` folder, a paradigm's phase library, `.error_logs` -- uses this, so switching versions does not split a rig's files across copies of the code.
+- `gitDir(checkoutPath)`: The folder holding a working tree's `HEAD` and reflog (see Notes), or `''`.
+
 ## Notes
 
 - `latestTag` returns an empty character vector when Git is unavailable or the repository has no reachable tags.

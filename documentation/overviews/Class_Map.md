@@ -33,6 +33,7 @@ EPsych major classes
 │  ├─ ReviewSession
 │  ├─ SessionSnapshot
 │  ├─ SessionFiles              (static only; finds and describes a subject's session files)
+│  ├─ VersionManager            (static only; chooses the EPsych version the next MATLAB start runs)
 │  ├─ eventModeChange
 │  └─ TrialsData
 ├─ hw
@@ -95,6 +96,7 @@ Analysis and GUI classes
    ├─ ParameterDebugger
    ├─ ParameterTracker
    ├─ SessionBrowser
+   ├─ VersionSelector
    ├─ MetricsExplorer
    ├─ ElapsedTrialTimer
    ├─ GenericTimer

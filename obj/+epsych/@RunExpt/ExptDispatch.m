@@ -154,10 +154,11 @@ switch COMMAND
         % the recovery seed and the saved file both carry it.
         self.RUNTIME.SessionUID = arrayfun(@(~) epsych.newUUID(), 1:numel(self.CONFIG));
 
-        % make temporary directory for storing data during runtime in case of a computer crash
-        E_ = EPsychInfo;
+        % make temporary directory for storing data during runtime in case of a computer crash.
+        % Beside the HOME checkout: a version chosen in RunExpt runs from its own
+        % copy of the code, and its recovery files belong with every other run's.
         if strlength(self.RUNTIME.TempDataDir) == 0 || ~isfolder(self.RUNTIME.TempDataDir)
-            self.RUNTIME.TempDataDir = fullfile(fileparts(E_.root), 'DATA');
+            self.RUNTIME.TempDataDir = fullfile(fileparts(EPsychInfo.homeRoot), 'DATA');
         end
         if ~isfolder(self.RUNTIME.TempDataDir), mkdir(self.RUNTIME.TempDataDir); end
 

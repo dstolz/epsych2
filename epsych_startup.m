@@ -27,6 +27,12 @@ function subdirs = epsych_startup(rootdir,showsplash)
 %
 % Default rootdir is the folder holding the copy of this file that was called.
 %
+% Called with no arguments from startup.m or the prompt, this hands over to
+% the EPsych version chosen in RunExpt (View > EPsych Version...), which runs
+% from a checkout of its own: see epsych.VersionManager.  Name the root to
+% start this checkout regardless of that choice:
+%    epsych_startup('C:\gits\epsych2')
+%
 % Inputs:
 %   rootdir    - EPsych checkout to activate.  Default: this file's folder.
 %   showsplash - Print the startup banner.  Default: true.
@@ -58,9 +64,6 @@ warning('off','MATLAB:ui:actxcontrol:FunctionToBeRemoved');
 
 if nargin < 2 || isempty(showsplash), showsplash = true; end
 
-
-fprintf('\nSetting Paths for EPsych Toolbox ...')
-
 if nargin < 1 || isempty(rootdir)
     % Deliberately not which('epsych_startup'): in a worktree another checkout
     % may already own that name on the path, and this function has to set up
@@ -71,6 +74,23 @@ end
 assert(isfolder(rootdir),'Default directory "%s" not found. See help epsych_startup',rootdir)
 
 rootdir = canonicalFolder(rootdir);
+
+% A version chosen in RunExpt (View > EPsych Version..., epsych.VersionManager)
+% runs from a checkout of its own, and this is where a rig gets there. Only a
+% bare call hands over -- startup.m's, or one typed at the prompt. A caller
+% that names a root wants that root, and code INSIDE this checkout -- a smoke
+% test bootstrapping itself with run(...) -- is exercising this tree, not
+% whichever version the machine happens to have chosen.
+handoffNote = '';
+if nargin < 1 && ~calledFromInside(rootdir)
+    [handled,handedSubdirs,handoffNote] = epsych_startVersion(rootdir,showsplash);
+    if handled
+        if nargout > 0, subdirs = handedSubdirs; end
+        return
+    end
+end
+
+fprintf('\nSetting Paths for EPsych Toolbox ...')
 
 % Clear every EPsych tree off the path before adding this one: the current tree,
 % so folders that have since been renamed or deleted stop lingering, and any
@@ -110,6 +130,9 @@ check_submodules(rootdir);
 
 vprintf(-1,'EPsych Toolbox version %s',EPsychInfo.Version);
 
+if ~isempty(handoffNote), vprintf(0,1,'%s',handoffNote); end
+report_version(rootdir);
+
 if showsplash, epsych_printBanner; end
 
 
@@ -131,6 +154,42 @@ function p = canonicalFolder(p)
 old = cd(p);
 p = pwd;
 cd(old);
+
+
+function tf = calledFromInside(rootdir)
+% True when code inside ROOTDIR -- other than this file -- called epsych_startup.
+%
+% That is a script of this checkout setting itself up (every tmp/smoke_test_*
+% does it with run(...)), which must get the tree it lives in.  startup.m, the
+% prompt, and MATLAB's own run() all sit outside it.
+
+st = dbstack('-completenames');
+self = [mfilename('fullpath') '.m'];
+tf = false;
+for k = 1:numel(st)
+    f = st(k).file;
+    if isempty(f) || samePath(f,self), continue; end
+    if pathIsUnder(f,rootdir)
+        tf = true;
+        return
+    end
+end
+
+
+function report_version(rootdir)
+% Log which version is running when it is one chosen in RunExpt, so the log
+% says what code wrote every record that follows.
+
+try
+    info = epsych.VersionManager.running();
+    if info.IsManaged
+        commit = info.Commit;
+        vprintf(1,'Running EPsych version "%s" (%s) from %s, chosen in %s', ...
+            info.Ref,commit(1:min(12,end)),rootdir,info.Home);
+    end
+catch ME
+    vprintf(2,1,ME);
+end
 
 
 function p = normalisePath(p)
@@ -309,8 +368,19 @@ assert(~isempty(which('granary.printf')),'epsych_startup:granaryMissing', ...
 % PrefGroup is 'eplog' rather than the package default: that preference
 % predates this extraction, and moving the group would silently orphan every
 % rig's configured Error Log Path.
+%
+% A version chosen in RunExpt logs into the checkout it was chosen from, so a
+% rig keeps one .error_logs whichever version it runs -- and so removing a
+% version's copy never has a log of the sessions it ran in it.
+logRoot = rootdir;
+try
+    logRoot = epsych.VersionManager.homeOf(rootdir);
+catch
+    % An unreadable record means "not a chosen version": log here as always.
+end
+
 granary.config( ...
-    'LogRoot',     rootdir, ...
+    'LogRoot',     logRoot, ...
     'PrefGroup',   'eplog', ...
     'FacadeFiles', {'vprintf.m','LogBridge.m'});
 

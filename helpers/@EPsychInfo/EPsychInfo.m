@@ -247,9 +247,40 @@ classdef EPsychInfo < handle
     methods (Static)
         function r = root
             % r = root
-            % Return the EPsych installation root directory.
+            % Return the EPsych installation root directory: the tree this
+            % class was loaded from.
+            %
+            % Taken from this file's own location rather than
+            % which('epsych_startup'): "which" gives the current folder
+            % precedence over the path, so with MATLAB's current folder in
+            % another checkout it named THAT checkout, and the commit recorded
+            % in every saved session (chksum) was the wrong tree's.
 
-            r = fileparts(which('epsych_startup'));
+            r = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+        end
+
+        function r = homeRoot
+            % r = homeRoot
+            % The checkout the running version was chosen from: root itself,
+            % unless this tree is a version made by epsych.VersionManager.
+            %
+            % Use it for LAB DATA found relative to the code (the
+            % crash-recovery DATA folder, a phase library, logs), so that a
+            % rig switching versions keeps one set of files rather than one
+            % per copy of the code.
+            %
+            % See also: epsych.VersionManager.homeOf
+
+            r = epsych.VersionManager.homeOf(EPsychInfo.root);
+        end
+
+        function gitdir = gitDir(checkoutPath)
+            % gitdir = EPsychInfo.gitDir(checkoutPath)
+            % Folder holding HEAD and logs for a working tree, '' when there
+            % is none. Public for epsych.VersionManager, which keeps its
+            % record of a version in that folder.
+
+            gitdir = EPsychInfo.gitDir_(char(checkoutPath));
         end
         
         function s = last_modified_str(datens)

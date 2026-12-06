@@ -378,6 +378,14 @@ classdef VersionManager
                     'Commit', commit, 'Date', f{4}, 'Selectable', false, 'Reason', '');
             end
 
+            % Output that parsed to nothing means the format did not reach git
+            % intact (the shell rewrote a '%'), not that there are no tags;
+            % an empty list would say the wrong thing.
+            if isempty(T) && ~isempty(lines)
+                error('epsych:VersionManager:GitFailed', ...
+                    'The tag list git returned could not be read:\n%s', ...
+                    strjoin(lines(1:min(3, end)), newline));
+            end
             if isempty(T), return; end
             [ok, why] = epsych.VersionManager.isSelectable({T.Commit}, homeDir);
             for k = 1:numel(T)

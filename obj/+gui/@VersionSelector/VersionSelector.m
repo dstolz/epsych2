@@ -109,7 +109,15 @@ classdef VersionSelector < handle
             info = epsych.VersionManager.running();
             sel  = epsych.VersionManager.selection();
             homeCommit = epsych.VersionManager.headOf(obj.Home);
-            tags = epsych.VersionManager.listTags(obj.Home);
+            % A tag list git could not give must not take the rest of the
+            % window with it: "This checkout (default)" is the way back.
+            try
+                tags = epsych.VersionManager.listTags(obj.Home);
+            catch ME
+                tags = struct([]);
+                vprintf(0, 1, ME);
+                obj.setStatus_(['Releases could not be listed: ' ME.message]);
+            end
             have = epsych.VersionManager.installed(obj.Home);
 
             % The choice is followed only by the checkout it was made in, and

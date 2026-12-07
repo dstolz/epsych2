@@ -255,6 +255,15 @@ function held = unloadClasses(root)
 % the tree at ROOT that are still in memory (an instance survived somewhere).
 % Must run while ROOT is still on the path, which is how "which" attributes a
 % loaded class to it.
+%
+% The tree's logging package counts as the tree's even when it lives outside
+% ROOT -- preference EPsych/GranaryPath, or a sibling folder (setup_granary in
+% epsych_startup) -- or a surviving logger would cross the switch unnoticed.
+% Its folder is found BEFORE the clear, while the package still answers.
+roots = {root};
+g = granaryRoot();
+if ~isempty(g) && ~isUnder(g, root), roots{end+1} = g; end
+
 ws = warning('off', 'all');   % "clear classes" warns for every class it keeps
 evalin('base', 'clear classes');
 warning(ws);
@@ -262,10 +271,21 @@ warning(ws);
 [~, ~, loaded] = inmem;
 held = {};
 for k = 1:numel(loaded)
-    if isUnder(which(loaded{k}), root)
+    w = which(loaded{k});
+    if any(cellfun(@(r) isUnder(w, r), roots))
         held{end+1} = loaded{k};
     end
 end
+end
+
+% -------------------------------------------------------------------------
+function g = granaryRoot()
+% Folder holding the +granary package that answers now; '' when none.
+% "which" only: nothing in a package may be called around the clear.
+g = '';
+w = which('granary.printf');
+k = strfind(w, [filesep '+granary' filesep]);
+if ~isempty(k), g = w(1:k(1)-1); end
 end
 
 % -------------------------------------------------------------------------

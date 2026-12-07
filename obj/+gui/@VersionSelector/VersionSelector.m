@@ -111,7 +111,7 @@ classdef VersionSelector < handle
             % refresh(obj)
             % Re-read the versions, what is running, and the choice.
             info = epsych.VersionManager.running();
-            sel  = epsych.VersionManager.selection();
+            sel  = epsych.VersionManager.selection(obj.Home);
             homeCommit = epsych.VersionManager.headOf(obj.Home);
             % A tag list git could not give must not take the rest of the
             % window with it: "This checkout (default)" is the way back.
@@ -124,8 +124,9 @@ classdef VersionSelector < handle
             end
             have = epsych.VersionManager.installed(obj.Home);
 
-            % The choice is followed only by the checkout it was made in, and
-            % only while its copy exists; otherwise this checkout starts.
+            % selection() returns only this checkout's choice (another
+            % checkout's is that checkout's); it is followed only while its
+            % copy exists, otherwise this checkout starts.
             selOurs = ~isempty(sel) && localSame(sel.Home, obj.Home);
             selLive = selOurs && isfile(fullfile(sel.Folder, 'epsych_startup.m'));
 
@@ -340,7 +341,9 @@ classdef VersionSelector < handle
 
             obj.busy_(true, sprintf('Looking up "%s" ...', ref));
             try
-                commit = epsych.VersionManager.resolve(ref, obj.Home);
+                % The name it was found under is what is shown and recorded:
+                % "origin/master" when the local master is behind the fetch.
+                [commit, ref] = epsych.VersionManager.resolve(ref, obj.Home);
                 [ok, why] = epsych.VersionManager.isSelectable(commit, obj.Home);
             catch ME
                 obj.busy_(false);
@@ -404,7 +407,7 @@ classdef VersionSelector < handle
 
         function chooseHome_(obj)
             if ~obj.mayAct_(), return; end
-            if ~obj.Info_.IsManaged && isempty(epsych.VersionManager.selection())
+            if ~obj.Info_.IsManaged && isempty(epsych.VersionManager.selection(obj.Home))
                 obj.setStatus_('This checkout is running now and runs at the next start too.');
                 return
             end
@@ -418,7 +421,9 @@ classdef VersionSelector < handle
             answer = obj.confirm_(msg, homeCommit, canSwitch);
             if isempty(answer), return; end
 
-            epsych.VersionManager.clearSelection();
+            % Only this checkout's choice: another checkout on this machine
+            % keeps the version it chose.
+            epsych.VersionManager.clearSelection(obj.Home);
             obj.refreshQuietly_();
             if strcmp(answer, 'now')
                 obj.switch_(obj.Home, 'this checkout', previous);

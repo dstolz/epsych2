@@ -18,6 +18,14 @@ classdef VersionManager
     % arguments the way startup.m calls it, hands over to the chosen version's
     % own epsych_startup (see epsych_startVersion).
     %
+    % ONE CHOICE PER CHECKOUT. Preferences are per MATLAB release, not per
+    % checkout, so two EPsych checkouts on one machine share that preference.
+    % Its top-level fields are the choice made most recently, by whichever
+    % checkout made it (its Home); the choices of the other checkouts ride
+    % along in its Others field. Every operation here reads and changes only
+    % the record of the checkout it is asked about, so one checkout choosing
+    % or clearing never discards another's choice.
+    %
     % THE FLOOR. Only a commit that contains this file can be chosen
     % (FLOOR_FILE), optionally raised further by MINIMUM_COMMIT. That is what
     % guarantees a way back: every version that can be chosen has this same
@@ -38,7 +46,10 @@ classdef VersionManager
     % CROSS-VERSION CONTRACT. An older version reads what a newer one wrote and
     % the reverse, so these must not change incompatibly; fields may be ADDED:
     %   - preference EPsych/RunVersion: a struct with char fields Folder and
-    %     Home (required), Ref and Commit; absent = run the home checkout
+    %     Home (required), Ref and Commit; absent = run the home checkout.
+    %     Optional field Others: a cell array of further structs of that same
+    %     shape, one per OTHER home checkout (never nested, never one whose
+    %     Home is the top-level Home)
     %   - <worktree gitdir>/epsych-version.json with fields Ref, Commit, Home
     %   - epsych_startup(rootdir, showsplash) stays callable, and a call with
     %     an explicit rootdir never hands over
@@ -51,10 +62,11 @@ classdef VersionManager
     %   running            - which version this MATLAB is running, and its home
     %   home               - the home checkout of the running version
     %   homeOf(root)       - the home checkout of any EPsych tree
-    %   selection          - what EPsych/RunVersion names, or []
+    %   selection(home)    - this checkout's choice in EPsych/RunVersion, or []
     %   select(ref)        - check out ref (if needed) and choose it
-    %   clearSelection     - run the home checkout at the next start
-    %   resolve(ref)       - commit a tag, branch or commit names
+    %   clearSelection(home) - run the home checkout at the next start
+    %   resolve(ref)       - commit a tag, branch or commit names, and the
+    %                        name it was found under
     %   isSelectable(c)    - whether commits are at or after the floor
     %   relation(a,b)      - "same", "older", "newer" or "diverged"
     %   listTags           - release tags, newest first, with availability
@@ -149,18 +161,23 @@ classdef VersionManager
             end
         end
 
-        function sel = selection()
+        function sel = selection(homeDir)
             % sel = epsych.VersionManager.selection()
-            % The version chosen for the next start (preference
-            % EPsych/RunVersion), or [] when the home checkout will run.
-            sel = [];
-            G = epsych.VersionManager.PREF_GROUP;
-            N = epsych.VersionManager.PREF_NAME;
-            if ~ispref(G, N), return; end
-            s = getpref(G, N);
-            if ~isstruct(s) || ~isscalar(s) || ~isfield(s, 'Folder') || ~isfield(s, 'Home')
-                return
+            % sel = epsych.VersionManager.selection(homeDir)
+            % The version HOMEDIR (default: the running tree's home) chose for
+            % the next start (preference EPsych/RunVersion), or [] when that
+            % checkout itself will run. A choice another checkout made is
+            % that checkout's, and never returned here.
+            %
+            % Returns a struct with char fields Folder, Home, Ref, Commit.
+            arguments
+                homeDir {mustBeTextScalar} = epsych.VersionManager.home()
             end
+            sel = [];
+            recs = epsych.VersionManager.choices_();
+            k = epsych.VersionManager.choiceOf_(recs, homeDir);
+            if isempty(k), return; end
+            s = recs{k(1)};
             sel = struct( ...
                 'Folder', localText(s, 'Folder'), ...
                 'Home',   localText(s, 'Home'), ...
@@ -182,7 +199,10 @@ classdef VersionManager
             %            so a caller that has shown the operator a commit
             %            passes it rather than resolving the name again
             %
-            % Returns the struct written to EPsych/RunVersion.
+            % Returns this checkout's record as written to EPsych/RunVersion
+            % (without Others). Ref is the name the commit was found under:
+            % "origin/<ref>" when resolve took the fetched branch.
+            % The choices other checkouts on this machine made are kept.
             % Throws when REF is unknown, below the floor, or cannot be
             % checked out; nothing is chosen then.
             arguments
@@ -191,38 +211,75 @@ classdef VersionManager
             end
 
             homeDir = epsych.VersionManager.home();
+            ref = strtrim(char(ref));
+            commit = char(options.Commit);
+            if isempty(commit)
+                [commit, ref] = epsych.VersionManager.resolve(ref, homeDir);
+            end
             [folder, commit] = epsych.VersionManager.prepare(ref, ...
-                Home = homeDir, Commit = options.Commit);
+                Home = homeDir, Commit = commit);
+
+            % A copy reused at the same commit keeps the label it was made
+            % under, and running() -- RunExpt's title -- reads that label.
+            epsych.VersionManager.relabel_(folder, ref);
 
             sel = struct( ...
                 'Folder', folder, ...
                 'Home',   homeDir, ...
-                'Ref',    strtrim(char(ref)), ...
+                'Ref',    ref, ...
                 'Commit', commit, ...
                 'SelectedOn', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')), ...
                 'FormatVersion', epsych.VersionManager.FORMAT_VERSION);
-            setpref(epsych.VersionManager.PREF_GROUP, epsych.VersionManager.PREF_NAME, sel);
+
+            % This checkout's record goes on top, where a hand-off that reads
+            % only the top level finds the choice made last; every other
+            % checkout's record is carried along unchanged.
+            recs = epsych.VersionManager.choices_();
+            mine = epsych.VersionManager.choiceOf_(recs, homeDir);
+            recs(mine) = [];
+            epsych.VersionManager.writeChoices_([{sel}, recs]);
 
             vprintf(1, 'EPsych version "%s" (%s) chosen for the next MATLAB start: %s', ...
                 sel.Ref, commit(1:min(12, end)), folder);
         end
 
-        function clearSelection()
+        function clearSelection(homeDir)
             % epsych.VersionManager.clearSelection()
-            % Run the home checkout at the next MATLAB start.
+            % epsych.VersionManager.clearSelection(homeDir)
+            % Run HOMEDIR (default: the running tree's home) itself at the
+            % next MATLAB start. Only that checkout's choice is removed; one
+            % another checkout made stays.
+            arguments
+                homeDir {mustBeTextScalar} = epsych.VersionManager.home()
+            end
             G = epsych.VersionManager.PREF_GROUP;
             N = epsych.VersionManager.PREF_NAME;
-            if ispref(G, N)
-                rmpref(G, N);
-                vprintf(1, 'EPsych version choice cleared: the home checkout runs at the next MATLAB start.');
+            recs = epsych.VersionManager.choices_();
+            if isempty(recs)
+                % Not a choice anyone could follow, so nobody's to keep.
+                if ispref(G, N), rmpref(G, N); end
+                return
             end
+            mine = epsych.VersionManager.choiceOf_(recs, homeDir);
+            if isempty(mine), return; end
+            recs(mine) = [];
+            epsych.VersionManager.writeChoices_(recs);
+            vprintf(1, 'EPsych version choice cleared: %s runs at the next MATLAB start.', char(homeDir));
         end
 
-        function commit = resolve(ref, homeDir)
+        function [commit, name] = resolve(ref, homeDir)
             % commit = epsych.VersionManager.resolve(ref)
-            % commit = epsych.VersionManager.resolve(ref, homeDir)
+            % [commit, name] = epsych.VersionManager.resolve(ref, homeDir)
             % The full commit hash a tag, branch or (abbreviated) commit names.
             % A branch that exists only on the remote is found as origin/<ref>.
+            % A local branch that is merely BEHIND origin/<ref> gives way to
+            % it: Fetch Versions moves origin/<ref> but never the local branch,
+            % so the local one would be a stale commit under the branch's
+            % name. A local branch that is ahead or has diverged is kept --
+            % it holds commits the remote does not.
+            %
+            % NAME is what the commit was found under, the label to show and
+            % record: "origin/<ref>" when the remote branch was used, else REF.
             %
             % Throws epsych:VersionManager:UnknownRef.
             arguments
@@ -232,15 +289,21 @@ classdef VersionManager
 
             ref = strtrim(char(ref));
             epsych.VersionManager.assertRef_(ref);
+            name = ref;
 
-            candidates = {ref, ['origin/' ref]};
-            for k = 1:numel(candidates)
-                [s, out] = epsych.VersionManager.git_(homeDir, ...
-                    ['rev-parse --verify --quiet "' candidates{k} '^{commit}"']);
-                if s == 0 && epsych.VersionManager.isHash_(out)
-                    commit = out;
-                    return
-                end
+            [s, out] = epsych.VersionManager.git_(homeDir, ...
+                ['rev-parse --verify --quiet "' ref '^{commit}"']);
+            if s == 0 && epsych.VersionManager.isHash_(out)
+                [commit, name] = epsych.VersionManager.preferFetchedBranch_(ref, out, homeDir);
+                return
+            end
+
+            [s, out] = epsych.VersionManager.git_(homeDir, ...
+                ['rev-parse --verify --quiet "origin/' ref '^{commit}"']);
+            if s == 0 && epsych.VersionManager.isHash_(out)
+                commit = out;
+                name = ['origin/' ref];
+                return
             end
 
             error('epsych:VersionManager:UnknownRef', ...
@@ -505,7 +568,10 @@ classdef VersionManager
             % [folder, commit] = epsych.VersionManager.prepare(ref)
             % [folder, commit] = epsych.VersionManager.prepare(ref, Home = h, Commit = c, Parent = p)
             % Check REF out beside the home checkout without choosing it. An
-            % installed copy at the same commit is reused. PARENT puts a new
+            % installed copy at the same commit is reused once it is checked
+            % to be whole: a missing submodule checkout is put back, and a copy
+            % missing its own files is refused (epsych:VersionManager:
+            % IncompleteCopy) rather than run half-empty. PARENT puts a new
             % copy somewhere other than the versions folder (a test's temp
             % folder, without repointing the rig's preference).
             %
@@ -549,6 +615,7 @@ classdef VersionManager
             hit = find(strcmpi({have.Commit}, commit), 1);
             if ~isempty(hit)
                 folder = have(hit).Folder;
+                epsych.VersionManager.ensureComplete_(homeDir, folder);
                 vprintf(2, 'EPsych version %s is already checked out: %s', commit(1:12), folder);
                 return
             end
@@ -561,6 +628,12 @@ classdef VersionManager
             end
             parent = fileparts(folder);
             if ~isfolder(parent), mkdir(parent); end
+
+            % A copy deleted by hand stays registered with git, which then
+            % refuses to check anything out at that path again ("missing but
+            % already registered worktree"). Prune drops only records whose
+            % folder is gone, so no existing copy is touched.
+            epsych.VersionManager.prune_(homeDir);
 
             vprintf(1, 'Checking out EPsych "%s" (%s) into %s', ref, commit(1:12), folder);
             [s, out] = epsych.VersionManager.git_(homeDir, ...
@@ -632,7 +705,7 @@ classdef VersionManager
                     'This MATLAB is running %s. Start another version first.', folder);
             end
 
-            sel = epsych.VersionManager.selection();
+            sel = epsych.VersionManager.selection(homeDir);
             if ~isempty(sel) && epsych.VersionManager.samePath_(sel.Folder, folder)
                 error('epsych:VersionManager:Selected', ...
                     '%s is chosen for the next start. Choose another version first.', folder);
@@ -698,6 +771,174 @@ classdef VersionManager
     % ===================================================================
     methods (Static, Access = private)
 
+        function recs = choices_()
+            % Every checkout's choice in preference EPsych/RunVersion, as
+            % stored (fields a newer version added survive): the top-level
+            % record first, then each of its Others, as a (1,n) cell array of
+            % scalar structs without Others. {} when there is no choice.
+            recs = {};
+            G = epsych.VersionManager.PREF_GROUP;
+            N = epsych.VersionManager.PREF_NAME;
+            if ~ispref(G, N), return; end
+            v = getpref(G, N);
+            if ~localIsChoice(v), return; end
+
+            others = {};
+            % isfield deliberately (see localText): Others is optional, absent
+            % whenever only one checkout has chosen.
+            if isfield(v, 'Others')
+                others = v.Others;
+                v = rmfield(v, 'Others');
+            end
+            recs = {v};
+            if isstruct(others), others = num2cell(others); end
+            if ~iscell(others), return; end
+            for k = 1:numel(others)
+                r = others{k};
+                if ~localIsChoice(r), continue; end
+                if isfield(r, 'Others'), r = rmfield(r, 'Others'); end
+                recs{end+1} = r;
+            end
+        end
+
+        function k = choiceOf_(recs, homeDir)
+            % Indices into RECS (choices_) of the records HOMEDIR made.
+            k = [];
+            for i = 1:numel(recs)
+                if epsych.VersionManager.samePath_(localText(recs{i}, 'Home'), homeDir)
+                    k(end+1) = i;
+                end
+            end
+        end
+
+        function writeChoices_(recs)
+            % Store RECS (choices_) as preference EPsych/RunVersion: the
+            % first is the top level, the rest its Others; none = no pref.
+            G = epsych.VersionManager.PREF_GROUP;
+            N = epsych.VersionManager.PREF_NAME;
+            if isempty(recs)
+                if ispref(G, N), rmpref(G, N); end
+                return
+            end
+            v = recs{1};
+            if numel(recs) > 1
+                v.Others = reshape(recs(2:end), 1, []);
+            end
+            setpref(G, N, v);
+        end
+
+        function [commit, name] = preferFetchedBranch_(ref, commit, homeDir)
+            % COMMIT is what git resolved REF to. When that is the local
+            % branch REF and origin/REF has moved on from it, the fetched
+            % commit is the one REF means now; see resolve.
+            name = ref;
+            [s, local] = epsych.VersionManager.git_(homeDir, ...
+                ['rev-parse --verify --quiet "refs/heads/' ref '^{commit}"']);
+            if s ~= 0 || ~strcmpi(local, commit), return; end
+            % git prefers a tag to a branch of the same name: then the tag
+            % is what was resolved, and a tag does not move.
+            s = epsych.VersionManager.git_(homeDir, ...
+                ['rev-parse --verify --quiet "refs/tags/' ref '"']);
+            if s == 0, return; end
+            [s, remote] = epsych.VersionManager.git_(homeDir, ...
+                ['rev-parse --verify --quiet "refs/remotes/origin/' ref '^{commit}"']);
+            if s ~= 0 || ~epsych.VersionManager.isHash_(remote) || strcmpi(remote, commit)
+                return
+            end
+
+            s = epsych.VersionManager.git_(homeDir, ...
+                ['merge-base --is-ancestor ' commit ' ' remote]);
+            if s == 0
+                vprintf(1, ['Branch "%s" in %s is behind origin/%s; using origin/%s (%s), ' ...
+                    'the latest fetched.'], ref, char(homeDir), ref, ref, remote(1:12));
+                commit = remote;
+                name = ['origin/' ref];
+            else
+                vprintf(1, ['Branch "%s" in %s holds commits origin/%s does not; using the ' ...
+                    'local branch (%s).'], ref, char(homeDir), ref, commit(1:12));
+            end
+        end
+
+        function prune_(repo)
+            % Forget worktrees whose folder no longer exists, so their paths
+            % can be checked out again. Never touches an existing worktree.
+            [s, out] = epsych.VersionManager.git_(repo, 'worktree prune');
+            if s ~= 0
+                vprintf(2, 'git worktree prune failed in %s: %s', char(repo), out);
+            end
+        end
+
+        function ensureComplete_(homeRepo, folder)
+            % Before a copy is reused: its own files must be there, and every
+            % submodule checked out. A copy whose removal stopped part way has
+            % lost its submodules (removed first) but nothing else, and those
+            % are put back. Missing files of the copy itself are refused: they
+            % may be an edit, and the copy is not this call's to overwrite.
+            need = {'epsych_startup.m', epsych.VersionManager.FLOOR_FILE};
+            missing = need(~cellfun(@(f) isfile(fullfile(folder, strrep(f, '/', filesep))), need));
+            if ~isempty(missing)
+                error('epsych:VersionManager:IncompleteCopy', ...
+                    ['The copy of this version at %s is missing %s, so it cannot be used. ' ...
+                     'Delete that folder, then choose the version again to check it out ' ...
+                     'afresh.'], folder, strjoin(missing, ', '));
+            end
+
+            gaps = epsych.VersionManager.unpopulated_(folder);
+            if isempty(gaps), return; end
+            vprintf(1, 'Restoring the submodules of the copy at %s: %s', folder, strjoin(gaps, ', '));
+            try
+                epsych.VersionManager.populateSubmodules_(homeRepo, folder);
+                gaps = epsych.VersionManager.unpopulated_(folder);
+                if ~isempty(gaps)
+                    error('epsych:VersionManager:IncompleteCopy', ...
+                        '%s still not checked out', strjoin(gaps, ', '));
+                end
+            catch ME
+                error('epsych:VersionManager:IncompleteCopy', ...
+                    ['The copy of this version at %s is missing its submodules, and they ' ...
+                     'could not be restored (%s). Delete that folder, then choose the ' ...
+                     'version again to check it out afresh.'], folder, ME.message);
+            end
+        end
+
+        function gaps = unpopulated_(folder)
+            % Submodules of FOLDER (and of theirs) with no checkout, by path.
+            gaps = {};
+            [s, out] = epsych.VersionManager.git_(folder, 'submodule status');
+            if s ~= 0
+                error('epsych:VersionManager:GitFailed', ...
+                    'git could not list the submodules of %s:\n%s', folder, out);
+            end
+            lines = localLines(out);
+            for k = 1:numel(lines)
+                tok = regexp(lines{k}, '^[ +\-U]?([0-9a-f]{40,64})\s+(\S+)', 'tokens', 'once');
+                if isempty(tok), continue; end
+                target = fullfile(folder, strrep(tok{2}, '/', filesep));
+                if exist(fullfile(target, '.git'), 'file') == 0
+                    gaps{end+1} = tok{2};
+                elseif isfile(fullfile(target, '.gitmodules'))
+                    sub = epsych.VersionManager.unpopulated_(target);
+                    if ~isempty(sub)
+                        gaps = [gaps, strcat([tok{2} '/'], sub)];
+                    end
+                end
+            end
+        end
+
+        function relabel_(folder, ref)
+            % Make FOLDER's record carry REF, the name it was last chosen
+            % under. Cosmetic -- what running() and RunExpt's title show -- so
+            % it never fails a choice.
+            try
+                s = epsych.VersionManager.readInfoRaw_(folder);
+                if isempty(s) || strcmp(localText(s, 'Ref'), ref), return; end
+                s.Ref = ref;
+                epsych.VersionManager.writeInfo_(folder, s);
+            catch ME
+                vprintf(2, 'The label of the EPsych copy at %s was not updated: %s', folder, ME.message);
+            end
+        end
+
         function [status, out] = git_(folder, args)
             % Run git in FOLDER and return its exit status and trimmed output.
             % ARGS are trusted text built by this class; FOLDER is checked.
@@ -727,7 +968,9 @@ classdef VersionManager
         function populateSubmodules_(homeRepo, worktreeDir)
             % Check out every submodule of WORKTREEDIR at the commit it pins,
             % as a worktree of the matching submodule repository in HOMEREPO.
-            % Recursive, for a submodule that has submodules of its own.
+            % Recursive, for a submodule that has submodules of its own. One
+            % already checked out is left as it is (only descended into), so
+            % this also repairs a copy that lost some of its submodules.
             [s, out] = epsych.VersionManager.git_(worktreeDir, 'submodule status');
             if s ~= 0
                 error('epsych:VersionManager:GitFailed', ...
@@ -749,6 +992,14 @@ classdef VersionManager
                         tok{2}, homeRepo);
                 end
 
+                target = fullfile(worktreeDir, relPath);
+                if exist(fullfile(target, '.git'), 'file') ~= 0
+                    if isfile(fullfile(target, '.gitmodules'))
+                        epsych.VersionManager.populateSubmodules_(homeSub, target);
+                    end
+                    continue
+                end
+
                 s = epsych.VersionManager.git_(homeSub, ['cat-file -e "' sha '^{commit}"']);
                 if s ~= 0
                     vprintf(1, 'Fetching %s to get commit %s', tok{2}, sha(1:12));
@@ -761,7 +1012,9 @@ classdef VersionManager
                     end
                 end
 
-                target = fullfile(worktreeDir, relPath);
+                % The same stale registration as in prepare: a copy deleted by
+                % hand leaves its submodule checkouts registered here too.
+                epsych.VersionManager.prune_(homeSub);
                 [s, wout] = epsych.VersionManager.git_(homeSub, ...
                     ['worktree add --detach "' target '" ' sha]);
                 if s ~= 0
@@ -849,6 +1102,19 @@ classdef VersionManager
             % The record prepare wrote into FOLDER's git administrative
             % folder, or [] when FOLDER is not a version made by this class.
             rec = [];
+            s = epsych.VersionManager.readInfoRaw_(folder);
+            if isempty(s), return; end
+            rec = struct( ...
+                'Ref',     localText(s, 'Ref'), ...
+                'Commit',  localText(s, 'Commit'), ...
+                'Home',    localText(s, 'Home'), ...
+                'Created', localText(s, 'Created'));
+        end
+
+        function s = readInfoRaw_(folder)
+            % FOLDER's record as decoded, every field kept, or [] when there
+            % is none or it is not a record.
+            s = [];
             gitdir = EPsychInfo.gitDir(folder);
             if isempty(gitdir), return; end
             f = fullfile(gitdir, epsych.VersionManager.INFO_FILE);
@@ -858,16 +1124,13 @@ classdef VersionManager
                 if fid < 3, return; end
                 txt = fread(fid, [1 Inf], '*char');
                 fclose(fid);
-                s = jsondecode(txt);
+                d = jsondecode(txt);
             catch
                 return
             end
-            if ~isstruct(s) || ~isfield(s, 'Home'), return; end
-            rec = struct( ...
-                'Ref',     localText(s, 'Ref'), ...
-                'Commit',  localText(s, 'Commit'), ...
-                'Home',    localText(s, 'Home'), ...
-                'Created', localText(s, 'Created'));
+            % isfield, deliberately: another EPsych version may have written
+            % the file, so which fields it has is the question.
+            if isstruct(d) && isscalar(d) && isfield(d, 'Home'), s = d; end
         end
 
         function writeInfo_(folder, rec)
@@ -877,14 +1140,29 @@ classdef VersionManager
                     'The new checkout at %s has no git folder.', folder);
             end
             f = fullfile(gitdir, epsych.VersionManager.INFO_FILE);
+            % Written beside it and moved into place: relabel_ rewrites the
+            % record of a copy in use, and a record lost part way would leave
+            % that copy belonging to no checkout.
+            tmp = [f '.tmp'];
             % UTF-8 both ways, or a home path with a non-ASCII character
             % would not survive the round trip on a Windows code page.
-            fid = fopen(f, 'w', 'n', 'UTF-8');
+            fid = fopen(tmp, 'w', 'n', 'UTF-8');
             if fid < 3
-                error('epsych:VersionManager:InfoFile', 'Could not write %s', f);
+                error('epsych:VersionManager:InfoFile', 'Could not write %s', tmp);
             end
-            closeFile = onCleanup(@() fclose(fid));
-            fprintf(fid, '%s', jsonencode(rec, 'PrettyPrint', true));
+            try
+                fprintf(fid, '%s', jsonencode(rec, 'PrettyPrint', true));
+                fclose(fid);
+            catch ME
+                if any(fopen('all') == fid), fclose(fid); end
+                localDelete(tmp);
+                rethrow(ME)
+            end
+            [ok, msg] = movefile(tmp, f, 'f');
+            if ~ok
+                localDelete(tmp);
+                error('epsych:VersionManager:InfoFile', 'Could not write %s: %s', f, msg);
+            end
         end
 
         function assertRef_(ref)
@@ -937,7 +1215,10 @@ end
 
 % =======================================================================
 function t = localText(s, name)
-% A char field of a decoded struct, '' when absent or not text.
+% A char field of a decoded struct, '' when absent or not text. isfield is a
+% deliberate exception to the toolbox rule: these structs (the preference, the
+% version record) may have been written by another EPsych version, so whether
+% a field exists is the question being asked, not a defensive check.
 t = '';
 if isfield(s, name)
     v = s.(name);
@@ -945,6 +1226,12 @@ if isfield(s, name)
         t = char(v);
     end
 end
+end
+
+function tf = localIsChoice(v)
+% Whether V is one checkout's version choice as preference EPsych/RunVersion
+% holds it. isfield deliberately, as in localText: written by any version.
+tf = isstruct(v) && isscalar(v) && isfield(v, 'Folder') && isfield(v, 'Home');
 end
 
 function lines = localLines(out)

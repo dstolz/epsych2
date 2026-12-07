@@ -590,18 +590,36 @@ Rules that matter:
     `<checkout>-versions/<ref>_<commit12>` (pref `EPsych/VersionsFolder`,
     never inside the checkout). Its submodules are worktrees of the HOME
     checkout's submodule repos at the pinned commits (offline; fetched only
-    if missing). A copy at the same commit is reused.
+    if missing). A copy at the same commit is reused, after a check that it
+    is whole: an emptied submodule folder is checked out again, a missing
+    `epsych_startup.m` raises `epsych:VersionManager:IncompleteCopy`, and the
+    copy's recorded `Ref` is relabelled to the name it was chosen under. A
+    copy deleted by hand is `git worktree prune`d before the add, or git
+    refuses the path.
   - **The choice is pref `EPsych/RunVersion`**, followed at every MATLAB
-    start. A BARE `epsych_startup` (startup.m, the prompt) calls the
+    start. **One choice per checkout**: the pref is shared by every checkout
+    on the machine, so the newest choice is the top-level struct and the other
+    checkouts' ride in its `Others` cell array; `selection(homeDir)`,
+    `clearSelection(homeDir)` and `select` touch only their own checkout's
+    record, and the hand-off follows the first record whose `Home` is its
+    own, skipping any it cannot read (a pref holding only others' records
+    hands nothing over and is not changed). `resolve` has a second output,
+    the name the commit was found under: a local branch strictly BEHIND
+    `origin/<ref>` gives way to it (labelled `origin/<ref>`), one ahead or
+    diverged is kept. A BARE `epsych_startup` (startup.m, the prompt) calls the
     root-level `epsych_startVersion`, which takes home off the path, cds into
     the copy (the current folder outranks the path, and `run()` stands in
     home) and calls the COPY's `epsych_startup(folder, showsplash)`; it
     stays in the copy afterwards if MATLAB stood inside home, or home's
-    root-level files would shadow the copy's. It is a separate
+    root-level files would shadow the copy's — except under startup.m's
+    `run()`, where it cds back so `run` returns MATLAB to the folder it was
+    in before (else relative saves land in the copy, which then cannot be
+    removed). It is a separate
     file because inside `epsych_startup.m` that name means the file itself.
     No hand-off for a named root, or when code INSIDE the checkout called it
     (`calledFromInside`: every `tmp/smoke_test_*` bootstraps with `run()`).
-    A missing or failing copy falls back to home, loudly.
+    A missing or failing copy falls back to home, loudly; a failing one is
+    unloaded first, and a class that survives gets a restart-MATLAB message.
   - **Switch Now** (`epsych_switchVersion`, root-level) switches the RUNNING
     MATLAB too: from a one-shot timer (so no caller object is on the stack)
     it closes every figure through its own close request — any that stays
@@ -611,7 +629,8 @@ Rules that matter:
     The check that makes it safe: a class still in memory when the path
     changes keeps its OLD definition, so after the clear every class in
     `inmem` is attributed with `which` (while the old tree is still on the
-    path) and ANY survivor from the running tree aborts before the path
+    path; granary counts even when kept outside the tree) and ANY survivor
+    from the running tree aborts before the path
     moves — the old tree restarts and the operator is asked to restart
     MATLAB. A plain function, not a method, because nothing in a package is
     callable between the clear and the next startup (vprintf included); a
@@ -642,7 +661,8 @@ Rules that matter:
     (logs, saved phases) silently. Submodule worktrees are removed first and
     their folders recreated empty, or git refuses the superproject.
   - **Cross-version contract** (fields may only be added): the pref struct
-    (`Folder`, `Home` required), the JSON record (`Ref`, `Commit`, `Home`),
+    (`Folder`, `Home` required; optional `Others`, further records of the
+    same shape for other checkouts), the JSON record (`Ref`, `Commit`, `Home`),
     and `epsych_startup(rootdir, showsplash)` with a named root never handing
     over. Standing proof `tmp/smoke_test_version_manager.m`; the positive
     hand-off needs a fresh MATLAB and is checked by hand

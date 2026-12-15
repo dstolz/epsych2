@@ -26,8 +26,8 @@ epsych_startup
 assert(exist('labclient.Api', 'class') ~= 8, ...
     'epsych_startup must not put the lab database client on the path (genpath leaves it out)');
 repo = fileparts(fileparts(mfilename('fullpath')));
-assert(~any(contains(strsplit(path, pathsep), fullfile(repo, 'external'))), ...
-    'No folder of external/ is on the path after epsych_startup');
+assert(~any(contains(strsplit(path, pathsep), 'CarasLabDB-client')), ...
+    'No folder of the client submodule is on the path after epsych_startup');
 empty = fullfile(tempdir, 'epsych_labdb_noclient');
 if ~isfolder(empty), mkdir(empty); end
 [ok, why] = labdb.Registry.isAvailable(empty);

@@ -778,7 +778,10 @@ and no other EPsych file may name `labclient`.
   it to the file at the path now),
   because `Outbox.put` refuses a sent id. A save before then simply replaces
   the waiting record. A same-day weight correction reuses the waiting
-  husbandry event's id; this is tracked per MATLAB session only.
+  husbandry event's id; this is tracked per MATLAB session only. Once the
+  first weighing was sent, a second is a record of its own and the log
+  names the sent event (`sayEarlierWeighing_`): withdrawing an event is
+  not something `labclient` does, so it is a person's step in the app.
 - **labdb.SessionBundle**: the static mapping, testable with no outbox. A
   behavior event's id IS the `SessionUID`. It names the subject directly (the
   roster link, else the roster name, which holds the record until assigned)

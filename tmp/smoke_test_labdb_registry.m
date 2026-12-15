@@ -218,6 +218,10 @@ assert(hus == 1, 'A same-day correction replaces the waiting weighing (%d)', hus
 labclient.Sync.flush(Budget = 20);
 C = fake.subjectCurrent("SUBJ-ID-10");
 assert(C.latest_weight_g(1) == 70.5, 'The corrected weight reaches the database');
+sentAlready = height(labclient.Outbox.list());
+R.weightMeasured(subj, 70.5, datetime('now'));   % the first was sent: this cannot replace it
+assert(height(labclient.Outbox.list()) == sentAlready + 1, ...
+    'A weighing typed after the first was sent is a record of its own, never a change of the sent one');
 s.Enabled = false;
 labclient.Settings.save(s);
 before = height(labclient.Outbox.list());

@@ -1,6 +1,6 @@
 # `epsych.SubjectRegistry`
 
-The seam between EPsych and a lab's **subject registry**: the database that owns each animal's identity (sex, species, birth, endpoint) and keeps the lab's record of what was done to it. EPsych ships one adapter, `labdb.Registry`, for the Caras lab's [CarasLabDB](https://github.com/dstolz/CarasLabDB) (see [labdb_Registry.md](../labdb/labdb_Registry.md)).
+The seam between EPsych and a lab's **subject registry**: the database that owns each animal's identity (sex, species, birth, endpoint) and keeps the lab's record of what was done to it. EPsych ships one adapter, `labdb.Registry`, for the Caras lab's database, through the client submodule `external/CarasLabDB-client` (see [labdb_Registry.md](../labdb/labdb_Registry.md)).
 
 **EPsych needs no registry.** The class itself *is* the "none" registry, and `epsych.SubjectRegistry.current()` returns it until a computer is configured otherwise. A new installation runs exactly as it did before the seam existed:
 

@@ -1,6 +1,6 @@
-# The lab database (CarasLabDB) as EPsych's subject registry
+# The lab database as EPsych's subject registry
 
-`labdb.Registry` connects EPsych's [subject roster](../epsych/epsych_SubjectRoster.md) to the Caras lab's [CarasLabDB](https://github.com/dstolz/CarasLabDB):
+`labdb.Registry` connects EPsych's [subject roster](../epsych/epsych_SubjectRoster.md) to the Caras lab's database, through the lab database client [CarasLabDB-client](https://github.com/dstolz/CarasLabDB-client), which EPsych holds as the git submodule `external/CarasLabDB-client`:
 
 - every session saved on a rig becomes a **behavior event** in the database, with its data file;
 - every weight typed into the roster becomes a **weigh-in**;
@@ -10,12 +10,10 @@ It is optional. EPsych works the same without it, and with it **a database that 
 
 ## What you need
 
-- The CarasLabDB checkout on the MATLAB path: its `@CarasLabDB` class and its `+labclient` package, which is the client every lab toolbox shares. `addpath('C:\src\CarasLabDB')` in your `startup.m` is enough.
-- That checkout must be recent enough: `labclient.Api.Version` of 3 or later (`labdb.Registry.CLIENT_VERSION`). An older one is not used; `[ok, why] = labdb.Registry.isAvailable()` says so, and the log says it when the registry is set but could not start. `git pull` in the CarasLabDB folder fixes it.
-- The Database Toolbox, which CarasLabDB connects through.
-- MATLAB R2024a or later, for the password vault (`setSecret`).
+- The submodule `external/CarasLabDB-client`, checked out (`git clone --recurse-submodules`, or `git submodule update --init` in the EPsych folder). Nothing is added to the MATLAB path by hand: `epsych_startup` leaves the submodule off the path, and `labdb.Registry` loads it through the client's `useLabClient` when the registry is asked for. Another program's copy of the client already loaded in the same MATLAB is used if its interface is version 10 or later (`labdb.Registry.CLIENT_VERSION`); otherwise `[ok, why] = labdb.Registry.isAvailable()` says which folders clash.
+- MATLAB R2024b or later with the Database Toolbox, which the client connects through.
 
-Without these, the Customize dialog does not offer the registry, and EPsych runs as before.
+Without these, the Customize dialog does not offer the registry (it says why), and EPsych runs as before.
 
 ## Set it up (once per computer)
 
@@ -73,8 +71,8 @@ R.importSubjects(table2struct(T), ProjectID = 'Detection');
 
 | File | What |
 |---|---|
-| `obj/+labdb/Registry.m` | The adapter: `epsych.SubjectRegistry` over `labclient` |
-| `obj/+labdb/SessionBundle.m` | The records: a session as a behavior event, a weighing as a husbandry event (`caraslabdb-bundle/1`) |
-| `tmp/smoke_test_labdb_registry.m` | End to end over `labclient.FakeBackend`: no server, no Database Toolbox, nothing of yours touched. It says SKIPPED without the CarasLabDB checkout. |
+| `obj/+labdb/Registry.m` | The adapter and the one door to the client: `epsych.SubjectRegistry` over `labclient` |
+| `obj/+labdb/SessionBundle.m` | The records: a session as a behavior event, a weighing as a husbandry event (`caraslabdb-bundle/2`, tool `epsych`) |
+| `tmp/smoke_test_labdb_registry.m` | End to end over `labclient.FakeBackend`: no server, no Database Toolbox, nothing of yours touched. It also checks that start-up leaves the client off the path and keeps it there, and that a missing submodule only turns the adapter off. It says SKIPPED without the submodule. |
 
-See also: [epsych_SubjectRegistry.md](../epsych/epsych_SubjectRegistry.md), CarasLabDB's `labclient` documentation.
+See also: [epsych_SubjectRegistry.md](../epsych/epsych_SubjectRegistry.md), `external/CarasLabDB-client/INTEGRATING.md`.

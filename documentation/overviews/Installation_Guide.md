@@ -63,7 +63,12 @@ EPsych depends on two other repositories, and both are attached as git
 submodules: [`stimgen`](https://github.com/dstolz/stimgen), the
 stimulus-generation package, at `obj/stimgen/`, and
 [`granary`](https://github.com/dstolz/granary), the logging package, at
-`obj/granary/`. The clone must include them:
+`obj/granary/`. The clone must include them. A third submodule, the lab
+database client ([`CarasLabDB-client`](https://github.com/dstolz/CarasLabDB-client)
+at `external/CarasLabDB-client/`), is optional: without it the *Lab DB* subject
+registry is not offered and nothing else changes (see
+[labdb_Registry.md](../labdb/labdb_Registry.md)). `epsych_startup` leaves it
+off the MATLAB path; `labdb.Registry` loads it only when it is asked for.
 
 ```bash
 git clone --recurse-submodules https://github.com/dstolz/epsych2.git

@@ -331,7 +331,7 @@ Rules that matter:
   unchanged one does not, since `EditSubjectDetails` mirrors every edit
   with the weight it already had)
 - **epsych.SubjectRegistry**: the seam to a lab's subject registry (the
-  Caras lab's CarasLabDB through `labdb.Registry`, below). **EPsych needs
+  Caras lab database through `labdb.Registry`, below). **EPsych needs
   none**: the base class IS the "none" registry, and `current()` returns
   it until preference `EPsych/SubjectRegistry` names an adapter (RunExpt
   → Customize → Subject Registry). Nothing creates that preference, and
@@ -749,22 +749,24 @@ All three contracts follow the same rule: a new method added to a `stimgen.*` ab
 class must be **concrete with a safe default**, or the `stimbridge` subclass becomes
 unconstructable. `epsych.SelfTest` check A3 is the tripwire.
 
-#### obj/+labdb/ – the Caras lab's CarasLabDB as the subject registry (OPTIONAL)
-The one `epsych.SubjectRegistry` adapter this repository ships. It needs the
-CarasLabDB checkout on the path (its `@CarasLabDB` class and its `+labclient`
-package, the offline-first client every lab toolbox shares, extracted from
-ephys_analysis). Without that checkout, `labdb.Registry.isAvailable` is false,
-the Customize dialog does not offer it, and nothing else here references it.
-The checkout must also be recent enough: `labdb.Registry.CLIENT_VERSION` is the
-version of labclient's interface the adapter is written for, held against
-`labclient.Api.Version`, and `isAvailable`'s `why` says to update the checkout
-when it is older (a checkout from before `labclient.Api` has no version and is
-too old). Raise `CLIENT_VERSION` when the adapter starts to use something a
-later labclient added; CarasLabDB's CI reads this repository's calls against
-its package (`tests/check_consumers.py` there), so a call that package does
-not have fails there.
+#### obj/+labdb/ – the Caras lab database as the subject registry (OPTIONAL)
+The one `epsych.SubjectRegistry` adapter this repository ships, and the one
+door to the lab database client (the package `labclient`), which EPsych holds
+as the git submodule `external/CarasLabDB-client`. Without the submodule, or
+on MATLAB older than R2024b, or without the Database Toolbox,
+`labdb.Registry.isAvailable` is false with a sentence saying why, the Customize
+dialog does not offer it, and nothing else here references it.
+`epsych_startup` leaves the submodule off the path: `visibleSubdirs` skips it
+(the `genpath` of the checkout would otherwise expose its tests and tools) and
+`removePathTree` never removes it (a re-run must not drop a client that
+`useLabClient` loaded, which every toolbox in the MATLAB shares).
+`labdb.Registry.isAvailable` loads it on demand through `useLabClient` with
+`CLIENT_VERSION` (the interface version the adapter is written for, 10) and
+registers the tool `epsych`; nothing is loaded, probed or sent at start-up or
+by the hooks of a rig that never set the registry up.
 It is the dependency direction that matters: core names it only as a string
-in `SubjectRegistry.KNOWN_ADAPTERS`.
+in `SubjectRegistry.KNOWN_ADAPTERS`. Never add the submodule to a `genpath`,
+and no other EPsych file may name `labclient`.
 - **labdb.Registry**: records through `labclient`, so one computer has one
   setup (settings, vault password, storage roots), one outbox and one sender,
   whichever toolbox records. `sessionRunning(true)` holds a
@@ -773,7 +775,7 @@ in `SubjectRegistry.KNOWN_ADAPTERS`.
   does); the lamp then reads "off". A save after the record was SENT goes as
   a `labclient.Bundles.files` replacement (`Replaces` = the artifact of the
   record that was sent, so always the session's FIRST file; labclient follows
-  it to the file at the path now, which is why version 3 is needed),
+  it to the file at the path now),
   because `Outbox.put` refuses a sent id. A save before then simply replaces
   the waiting record. A same-day weight correction reuses the waiting
   husbandry event's id; this is tracked per MATLAB session only.
@@ -785,7 +787,7 @@ in `SubjectRegistry.KNOWN_ADAPTERS`.
   record rebuilt from the same bytes names the same file. ephys_analysis's
   copySessions dedups against it by bytes (`labclient.Sync.copyOf`).
 - Standing proof `tmp/smoke_test_labdb_registry.m` (SKIPPED without the
-  checkout) over `labclient.FakeBackend`, in a temporary prefs file, client
+  submodule; it also proves the start-up and absent-client rules above) over `labclient.FakeBackend`, in a temporary prefs file, client
   folder and vault (documentation/labdb/labdb_Registry.md)
 
 #### obj/+gui/ – Reusable GUI Components
@@ -2016,7 +2018,8 @@ Reference: examples/customgui/, runtime/guis/@ep_GenericGUI/, paradigms/cl_SaveD
 | obj/+hw/ | Hardware abstraction |
 | obj/stimgen/ | Stimulus generation (git submodule: dstolz/stimgen) |
 | obj/+stimbridge/ | EPsych-to-stimgen adapters (hardware host, calibration adapter, log bridge) |
-| obj/+labdb/ | Optional CarasLabDB subject-registry adapter (needs the CarasLabDB checkout and its +labclient package) |
+| obj/+labdb/ | Optional lab database subject-registry adapter, the one door to the client submodule |
+| external/CarasLabDB-client/ | Lab database client (git submodule: dstolz/CarasLabDB-client); never on a genpath, never edited here |
 | examples/stimgen/ | Demo protocol/config/TDT circuit assets |
 | obj/+gui/ | GUI components |
 | obj/+teensy/ | Teensy trial programs: state-machine model, compiler, simulator, TrialDesigner GUI |
@@ -2060,3 +2063,22 @@ Reference: examples/customgui/, runtime/guis/@ep_GenericGUI/, paradigms/cl_SaveD
 - **Version**: EPsych v2, Data format v1.2
 - **Author/Contact**: Daniel Stolzberg, PhD (daniel.stolzberg@gmail.com)
 - **Repository**: https://github.com/dstolz/epsych2
+
+## Lab database
+
+This program records to the lab database through the submodule
+`external/CarasLabDB-client` (https://github.com/dstolz/CarasLabDB-client).
+Before changing anything about it, read `external/CarasLabDB-client/INTEGRATING.md`.
+
+- The server repository `CarasLabDB` is never used here: not as a submodule,
+  not as a path, not as a copy, not as a folder to look for. Do not add it.
+- All calls to the client are in `obj/+labdb` (`labdb.Registry`,
+  `labdb.SessionBundle`). Its name in the database is `epsych`. No other code
+  here names `labclient`.
+- No SQL, table names or connection code in this repository.
+- Recording never raises an error, opens a dialog or waits for the server, and
+  nothing is sent while a run or an acquisition is going.
+- Never edit files under `external/CarasLabDB-client`. A missing feature is a
+  pull request there; then move the submodule.
+- Run `python external/CarasLabDB-client/tools/check_integration.py .` before
+  you finish.

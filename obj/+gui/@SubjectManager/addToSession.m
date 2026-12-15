@@ -25,6 +25,17 @@ arguments
     self
 end
 
+% The commit yields to the event queue -- the registry question waits in a
+% dialog, and RunExpt.setStatus ends assignToSession with a drawnow -- so a
+% second click made while the first was still loading protocols used to run a
+% whole nested commit there, close this window, and leave the first click to
+% throw "Invalid or deleted object" on return. The second click is now dropped,
+% and every yield is followed by a check that the window is still open (Escape
+% or the close box can still end it mid-commit; the commit itself has landed).
+if self.Committing_, return, end
+self.Committing_ = true;
+cleanup = onCleanup(@() localEndCommit(self));
+
 ids = self.checkedIds_();
 if isempty(ids)
     self.setStatus_('Tick at least one subject first.');
@@ -43,7 +54,7 @@ end
 % The lab database's word on these animals (an endpoint recorded, a weight
 % under baseline), from what it last told this computer: asked, never
 % enforced, and a no-op unless a subject registry is set up.
-if ~self.registryAction_('guard', ids)
+if ~self.registryAction_('guard', ids) || ~isvalid(self)
     return
 end
 
@@ -55,7 +66,14 @@ try
         ReplaceExisting = true);
 catch ME
     vprintf(0, 1, ME);
-    uialert(self.H.figure, ME.message, 'Add to Session', 'Icon','error');
+    if isvalid(self)
+        uialert(self.H.figure, ME.message, 'Add to Session', 'Icon','error');
+    end
+    return
+end
+
+if ~isvalid(self)
+    % Closed while the commit ran; RunExpt's own status bar reports the result.
     return
 end
 
@@ -108,6 +126,14 @@ else
     localFinish(self);
 end
 
+end
+
+% -----------------------------------------------------------------------
+function localEndCommit(self)
+% Release the re-entry guard, unless the window went with the commit.
+if isvalid(self)
+    self.Committing_ = false;
+end
 end
 
 % -----------------------------------------------------------------------

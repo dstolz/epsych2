@@ -69,6 +69,7 @@ classdef SubjectManager < handle
         BoxOverrides_       % containers.Map SubjectID -> box, cleared on commit
         ProtocolOverrides_  % containers.Map SubjectID -> .eprot, cleared on commit
         Refreshing_ (1,1) logical = false  % guards callbacks fired by repopulation
+        Committing_ (1,1) logical = false  % addToSession in progress; a second click is ignored
         PendingProject_ (1,:) char = ''    % project to select once refresh builds the list
         ContextRow_ = []                   % row the table's context menu was last opened on
         DefaultsListeners_ = {}            % DefaultsSaved listeners on open parameter-default editors

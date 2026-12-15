@@ -1,7 +1,8 @@
 classdef SessionClock < handle
     % gui.components.SessionClock(parent, options)
     % Compact status widget showing up to four live-updating readouts:
-    %   - Time since the most recent trial began
+    %   - Time since the most recent trial began (a redispatch of the same
+    %     trial -- Regenerate, a phase load -- does not count as one)
     %   - Duration of the experiment since the first trial began
     %   - Duration of the experiment since the session was started
     %   - The current computer (wall-clock) time
@@ -73,7 +74,9 @@ classdef SessionClock < handle
         SessionStartTime_ datetime = NaT
         FirstTrialTime_   datetime = NaT
         LastTrialTime_    datetime = NaT
-        StopTime_         datetime = NaT % Instant the session stopped; every elapsed line is measured to it while set
+        SeenBoxID_        (1,:) double = []  % Boxes whose trials have been stamped, paired with SeenTrialIndex_
+        SeenTrialIndex_   (1,:) double = []  % Last TrialIndex stamped per box: a NewTrial repeating it is a redispatch, not a trial
+        StopTime_        datetime = NaT % Instant the session stopped; every elapsed line is measured to it while set
         Runtime_                         % Attached epsych.Runtime, for the session record; empty when standalone
         Started_ (1,1) logical = false  % Whether the host asked for ticks; a mode change must not start a clock nobody started
         FontSize_ (1,1) double = 12
@@ -180,7 +183,8 @@ classdef SessionClock < handle
             if isnat(obj.SessionStartTime_)
                 obj.SessionStartTime_ = datetime('now');
             end
-            obj.NewTrialListener_ = addlistener(RUNTIME.EVENTS, 'NewTrial', @(~,~) obj.onNewTrial_());
+            obj.seedTrialTimes_(RUNTIME);
+            obj.NewTrialListener_ = addlistener(RUNTIME.EVENTS, 'NewTrial', @(~,ev) obj.onNewTrial_(ev));
             obj.ModeListener_ = addlistener(RUNTIME.EVENTS, 'ModeChange', @(~,ev) obj.onModeChange_(ev));
             obj.updateDisplay_();
             vprintf(2, 'SessionClock attached to runtime')
@@ -436,18 +440,98 @@ classdef SessionClock < handle
             end
         end
 
-        function onNewTrial_(obj)
+        function onNewTrial_(obj, ev)
             % Stamp the most-recent-trial clock, and the first-trial clock
             % the first time this fires. A trial arriving after the session
             % stopped is ignored: the display stands at the stop instant, and
             % stamping it there would only read as a trial that took no time.
+            %
+            % NewTrial is broadcast by every dispatch, not only by a new
+            % trial: gui.components.RegenerateTrial and a phase load during a
+            % run (gui.components.PhaseSelector's RegenerateOnLoad) re-arm the
+            % trial being held, with the same TrialIndex. Those must not
+            % restart "time since last trial", or a phase load reads as the
+            % animal having just done a trial.
             if obj.IsStopped, return; end
+            if nargin > 1 && ~obj.isNewTrialIndex_(ev), return; end
             now_ = datetime('now');
             if isnat(obj.FirstTrialTime_)
                 obj.FirstTrialTime_ = now_;
             end
             obj.LastTrialTime_ = now_;
             obj.updateDisplay_();
+        end
+
+        function tf = isNewTrialIndex_(obj, ev)
+            % tf = isNewTrialIndex_(obj, ev)
+            % True when this NewTrial carries a TrialIndex its box has not
+            % shown before, and record it. An event without trial data (a
+            % paradigm broadcasting NewTrial itself) counts as a trial, as
+            % every NewTrial did before redispatches were told apart.
+            try
+                box = double(ev.Data.BoxID);
+                idx = double(ev.Data.TrialIndex);
+            catch
+                tf = true;
+                return
+            end
+            if ~isscalar(box) || ~isscalar(idx)
+                tf = true;
+                return
+            end
+            k = find(obj.SeenBoxID_ == box, 1);
+            tf = isempty(k) || obj.SeenTrialIndex_(k) ~= idx;
+            obj.markSeen_(box, idx);
+        end
+
+        function markSeen_(obj, box, idx)
+            % Remember the TrialIndex last stamped for one box.
+            k = find(obj.SeenBoxID_ == box, 1);
+            if isempty(k)
+                obj.SeenBoxID_(end+1)      = box;
+                obj.SeenTrialIndex_(end+1) = idx;
+            else
+                obj.SeenTrialIndex_(k) = idx;
+            end
+        end
+
+        function seedTrialTimes_(obj, RUNTIME)
+            % seedTrialTimes_(obj, RUNTIME)
+            % Start the trial clocks from what the runtime already did. A
+            % behavior GUI is built from the PsychTimer StartFcn, AFTER
+            % ep_TimerFcn_Start has set RUNTIME.TRIALS -- and set.TRIALS is
+            % what dispatches trial 1 and broadcasts its NewTrial. Listening
+            % from here on, the clock never saw that trial: "since last trial"
+            % read "--" for all of trial 1 and "since first trial" was
+            % measured from trial 2. Runtime.StartTime is stamped just after
+            % that first dispatch, and each completed trial's record carries
+            % its computerTimestamp, taken an instant before the next dispatch.
+            obj.FirstTrialTime_  = NaT;
+            obj.LastTrialTime_   = NaT;
+            obj.SeenBoxID_       = [];
+            obj.SeenTrialIndex_  = [];
+            try
+                if RUNTIME.ReviewMode, return; end
+                T = RUNTIME.TRIALS;
+                if isempty(T) || isnat(RUNTIME.StartTime), return; end
+                obj.FirstTrialTime_ = RUNTIME.StartTime;
+                obj.LastTrialTime_  = RUNTIME.StartTime;
+                last = RUNTIME.StartTime;
+                % ep_TimerFcn_Start creates no DATA field; the first completed
+                % trial does.
+                hasData = isfield(T, 'DATA');
+                for i = 1:numel(T)
+                    obj.markSeen_(double(T(i).BoxID), double(T(i).TrialIndex));
+                    if ~hasData || isempty(T(i).DATA), continue; end
+                    ts = T(i).DATA(end).computerTimestamp;
+                    if isa(ts, 'datetime') && isscalar(ts) && ~isnat(ts) && ts > last
+                        last = ts;
+                    end
+                end
+                obj.LastTrialTime_ = last;
+            catch ME
+                vprintf(3, 'gui.components.SessionClock: trial clocks not seeded from the runtime (%s)', ME.message)
+            end
         end
 
         function updateDisplay_(obj)

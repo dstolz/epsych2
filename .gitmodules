@@ -6,3 +6,6 @@
 	path = obj/granary
 	url = https://github.com/dstolz/granary.git
 	branch = main
+[submodule "external/CarasLabDB-client"]
+	path = external/CarasLabDB-client
+	url = https://github.com/dstolz/CarasLabDB-client.git

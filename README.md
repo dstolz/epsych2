@@ -21,7 +21,7 @@ The repository includes both legacy procedural code and a gradual migration towa
 
 ## Installation
 
-Stimulus generation ([dstolz/stimgen](https://github.com/dstolz/stimgen)) and logging ([dstolz/granary](https://github.com/dstolz/granary)) live in separate repositories, attached here as git submodules at `obj/stimgen` and `obj/granary`, so clone recursively:
+Stimulus generation ([dstolz/stimgen](https://github.com/dstolz/stimgen)) and logging ([dstolz/granary](https://github.com/dstolz/granary)) live in separate repositories, attached here as git submodules at `obj/stimgen` and `obj/granary`, so clone recursively. The optional lab database client ([dstolz/CarasLabDB-client](https://github.com/dstolz/CarasLabDB-client)) is a third submodule, at `external/CarasLabDB-client`; EPsych runs without it:
 
 ```bash
 git clone --recurse-submodules https://github.com/dstolz/epsych2.git
@@ -37,7 +37,7 @@ addpath('C:\path\to\epsych2')
 epsych_startup
 ```
 
-Skipping the submodule step fails two different ways. Without `granary` nothing can log, so `epsych_startup` stops outright. Without `stimgen` nothing errors — protocols containing stimulus objects simply load with silently degraded placeholder values, and `epsych_startup` warns when it detects this. Full instructions are in the [Installation Guide](documentation/overviews/Installation_Guide.md); the submodule contracts are described in [documentation/stimgen.md](documentation/stimgen.md) and [documentation/granary/granary_Logging.md](documentation/granary/granary_Logging.md).
+Skipping the submodule step fails two different ways (a missing `external/CarasLabDB-client` only leaves the lab database adapter off). Without `granary` nothing can log, so `epsych_startup` stops outright. Without `stimgen` nothing errors — protocols containing stimulus objects simply load with silently degraded placeholder values, and `epsych_startup` warns when it detects this. Full instructions are in the [Installation Guide](documentation/overviews/Installation_Guide.md); the submodule contracts are described in [documentation/stimgen.md](documentation/stimgen.md) and [documentation/granary/granary_Logging.md](documentation/granary/granary_Logging.md).
 
 ## Documentation
 

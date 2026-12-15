@@ -1,21 +1,24 @@
 classdef Registry < epsych.SubjectRegistry
     % labdb.Registry
-    % The Caras lab's CarasLabDB as EPsych's subject registry
-    % (epsych.SubjectRegistry), over the shared client package labclient that
-    % ships with CarasLabDB.
+    % The Caras lab database as EPsych's subject registry
+    % (epsych.SubjectRegistry), over the lab database client (the package
+    % labclient), which EPsych holds as the git submodule
+    % external/CarasLabDB-client.
     %
-    % Optional twice over: EPsych never needs it, and it switches itself off
+    % This class and labdb.SessionBundle are the one door to that client:
+    % nothing else in EPsych names labclient. They are optional twice over:
+    % EPsych never needs them, and the adapter switches itself off
     % (isAvailable false, so the Customize dialog does not offer it) unless
-    % the CarasLabDB checkout -- its @CarasLabDB class and +labclient package
-    % -- is on the MATLAB path, with a labclient recent enough for what this
-    % adapter calls (CLIENT_VERSION against labclient.Api.Version; an older
-    % checkout is said to need updating, in the log). Turn it on with
+    % the submodule is checked out, MATLAB is R2024b or later with the Database
+    % Toolbox, and the client's interface is CLIENT_VERSION or later
+    % (useLabClient says what is wrong). Turn it on with
     % labdb.Registry.enable() or RunExpt > Customize > Subject Registry.
     %
     % It records through labclient, which every toolbox on the computer shares:
     % one settings struct (server, login, storage roots), one password in the
-    % MATLAB vault, one outbox, one sender. Set those up once in labclient's
-    % Database window (openSettings, or the lamp in Subjects & Projects).
+    % MATLAB vault, one sender; EPsych's records wait in its own outbox
+    % (tool "epsych"). Set those up once in labclient's Database window
+    % (openSettings, or the lamp in Subjects & Projects).
     %
     % What it records:
     %   - a session, as a behavior event whose id is the session's SessionUID,
@@ -37,13 +40,11 @@ classdef Registry < epsych.SubjectRegistry
     %   labdb.SessionBundle
 
     properties (Constant)
-        REQUIRED_CLASSES = ["CarasLabDB" "labclient.Settings" "labclient.Bundles" ...
-            "labclient.Outbox" "labclient.Sync" "labclient.DB" "labclient.SubjectCache"]
         % The version of labclient's interface this adapter is written for
-        % (labclient.Api.Version). From 3 a session saved a third time
-        % replaces the SECOND file: the adapter names the first file at every
-        % save, and an older labclient left the second marked present.
-        CLIENT_VERSION = 3
+        % (labclient.Api.Version), given to useLabClient.
+        CLIENT_VERSION = 10
+        % The name EPsych's records and outbox carry (labclient.Sync.registerTool).
+        TOOL = labdb.SessionBundle.TOOL
     end
 
     properties (Access = private)
@@ -56,31 +57,52 @@ classdef Registry < epsych.SubjectRegistry
             s = "Lab DB (CarasLabDB)";
         end
 
-        function [ok, why] = isAvailable()
+        function [ok, why] = isAvailable(folder)
             % [ok, why] = labdb.Registry.isAvailable()
-            % Whether this computer has what the adapter needs on the path: the
-            % CarasLabDB checkout, and one whose labclient package is recent
-            % enough (CLIENT_VERSION). WHY says what to do when it has not.
-            missing = labdb.Registry.REQUIRED_CLASSES(arrayfun(@(c) exist(c, 'class') ~= 8, ...
-                labdb.Registry.REQUIRED_CLASSES));
-            ok = isempty(missing);
-            why = "";
-            if ~ok
-                why = "add the CarasLabDB checkout to the MATLAB path (missing " + ...
-                    strjoin(missing, ", ") + ")";
-                return
+            % [ok, why] = labdb.Registry.isAvailable(folder)
+            % Whether the lab database client can be used here: the
+            % submodule external/CarasLabDB-client is checked out, MATLAB is
+            % R2024b or later with the Database Toolbox, and the client's
+            % interface is CLIENT_VERSION or later. WHY is one sentence for a
+            % person when it cannot. Never throws, and sends nothing. FOLDER
+            % names another place for the submodule (tests of its absence).
+            if nargin < 1 || strlength(string(folder)) == 0
+                folder = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'external', 'CarasLabDB-client');
             end
-            % A checkout from before labclient.Api has no version to ask for,
-            % and is older than any this adapter can use.
-            needed = labdb.Registry.CLIENT_VERSION;
-            if exist('labclient.Api', 'class') ~= 8
+            ok = false;
+            why = "";
+            try
+                if isMATLABReleaseOlderThan("R2024b")
+                    why = "the lab database client needs MATLAB R2024b or later";
+                    return
+                end
+                if ~license('test', 'Database_Toolbox')
+                    why = "the lab database client needs the Database Toolbox";
+                    return
+                end
+                % The client's folder is not on the path as a rule: epsych_startup
+                % leaves it off, and useLabClient puts the one right folder on
+                % it, once. Checked each time, because it is cheap when the
+                % package is there, and a path reset must not leave this
+                % adapter believing in a package that is gone.
+                if exist('labclient.Api', 'class') == 8 && labclient.Api.Version >= labdb.Registry.CLIENT_VERSION
+                    ok = true;
+                else
+                    if exist('labclient.Api', 'class') ~= 8 && ~isfile(fullfile(folder, 'useLabClient.m'))
+                        why = "the lab database client is missing: run git submodule update --init in the EPsych folder";
+                        return
+                    end
+                    if exist('labclient.Api', 'class') ~= 8, addpath(folder); end
+                    [ok, w] = useLabClient(labdb.Registry.CLIENT_VERSION);
+                    if ~ok
+                        why = string(w);
+                        return
+                    end
+                end
+                labclient.Sync.registerTool(labdb.Registry.TOOL);
+            catch ME
                 ok = false;
-                why = sprintf("update the CarasLabDB checkout (git pull): its labclient package is from " + ...
-                    "before version %d of its interface, which this adapter needs", needed);
-            elseif labclient.Api.Version < needed
-                ok = false;
-                why = sprintf("update the CarasLabDB checkout (git pull): its labclient package is version " + ...
-                    "%d of its interface, and this adapter needs %d", labclient.Api.Version, needed);
+                why = string(ME.message);
             end
         end
 
@@ -317,7 +339,7 @@ classdef Registry < epsych.SubjectRegistry
             if ~isempty(oldOut)
                 item.replaces = string(oldOut(1).artifact_id);
             end
-            labclient.Outbox.put(labclient.Bundles.files(EventId=id, Artifacts=item, ...
+            labclient.Outbox.put(labclient.Bundles.files(Tool=labdb.Registry.TOOL, EventId=id, Artifacts=item, ...
                 CapturedBy=labclient.Bundles.capturedBy(s)));
             vprintf(1, 'Session of %s saved again: the new file is kept for the lab database.', rec.Subject);
         end

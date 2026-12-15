@@ -1,6 +1,5 @@
-function smoke_test_labdb_registry(carasRoot)
+function smoke_test_labdb_registry()
 % smoke_test_labdb_registry()
-% smoke_test_labdb_registry(carasRoot)
 % labdb.Registry end to end over labclient.FakeBackend: no server, no
 % Database Toolbox, a temporary client folder, preference store and vault, so
 % nothing of the user's is read or written. A session saved in EPsych becomes
@@ -13,25 +12,65 @@ function smoke_test_labdb_registry(carasRoot)
 % and a same-day correction replaces it; the subject cache answers offline and
 % drives sessionWarnings.
 %
-% Needs the CarasLabDB checkout (its @CarasLabDB class and +labclient package):
-% on the path already, or CARASLABDB, or CARASLABDB_ROOT, or a sibling of the
-% EPsych checkout. Without it the test says SKIPPED and passes.
+% Needs the lab database client, the submodule external/CarasLabDB-client
+% (git submodule update --init). Without it the test says SKIPPED and passes.
+% Before the client is loaded it also checks the door's contract: epsych_startup
+% leaves the submodule off the path, a missing submodule only turns the adapter
+% off with a sentence, and a second epsych_startup does not drop the client.
 %
 %   matlab -batch "cd('tmp'); smoke_test_labdb_registry"
 %
 % See also: labdb.Registry, labdb.SessionBundle, smoke_test_subject_registry
 
 epsych_startup
-if nargin < 1, carasRoot = ""; end
-if ~localFindCaras(string(carasRoot))
-    fprintf('SKIPPED: the CarasLabDB checkout (with +labclient) is not on the path.\n');
+assert(exist('labclient.Api', 'class') ~= 8, ...
+    'epsych_startup must not put the lab database client on the path (genpath leaves it out)');
+repo = fileparts(fileparts(mfilename('fullpath')));
+assert(~any(contains(strsplit(path, pathsep), fullfile(repo, 'external'))), ...
+    'No folder of external/ is on the path after epsych_startup');
+empty = fullfile(tempdir, 'epsych_labdb_noclient');
+if ~isfolder(empty), mkdir(empty); end
+[ok, why] = labdb.Registry.isAvailable(empty);
+assert(~ok && contains(why, "missing") && contains(why, "submodule"), ...
+    'A missing submodule turns the adapter off with a sentence (%s)', why);
+assert(exist('labclient.Api', 'class') ~= 8, 'A missing submodule puts nothing on the path');
+rmdir(empty);
+
+% With no registry set up (the default of a rig that never turns this on) the
+% hooks do nothing and never load the client: EPsych behaves as before.
+savedReg = localSavePrefs('EPsych');
+cleanupNone = onCleanup(@() localRestorePrefs('EPsych', savedReg));
+if ispref('EPsych', 'SubjectRegistry'), rmpref('EPsych', 'SubjectRegistry'); end
+epsych.SubjectRegistry.current(Reset=true);
+assert(~epsych.SubjectRegistry.current().isEnabled(), 'No registry is set up by default');
+noneRoot = fullfile(tempdir, 'epsych_labdb_none');
+if isfolder(noneRoot), rmdir(noneRoot, 's'); end
+mkdir(noneRoot);
+[RT0, C0] = localRun(noneRoot, 'SUBJ-ID-10');
+epsych.SubjectRegistry.notifySessionRunning(true);
+epsych.SubjectRegistry.notifySessionSaved(RT0, C0);
+epsych.SubjectRegistry.notifySessionRunning(false);
+assert(exist('labclient.Api', 'class') ~= 8, 'With no registry, nothing loads the client');
+rmdir(noneRoot, 's');
+clear cleanupNone
+fprintf('PASS: with no registry set up, the hooks do nothing and the client is never loaded\n');
+fprintf('PASS: start-up leaves the client off the path; a missing one only turns the adapter off\n');
+
+if ~isfile(fullfile(repo, 'external', 'CarasLabDB-client', 'useLabClient.m'))
+    fprintf('SKIPPED: the submodule external/CarasLabDB-client is not checked out.\n');
     return
 end
 [ok, why] = labdb.Registry.isAvailable();
-assert(ok, 'labdb.Registry should be available once CarasLabDB is on the path: %s', why);
+assert(ok, 'labdb.Registry should be available once the submodule is there: %s', why);
 assert(labclient.Api.Version >= labdb.Registry.CLIENT_VERSION, ...
     'An available adapter has the labclient it is written for (%d, needs %d)', ...
     labclient.Api.Version, labdb.Registry.CLIENT_VERSION);
+epsych_startup(repo, false);
+assert(exist('labclient.Api', 'class') == 8 && exist('labclient.Sync', 'class') == 8, ...
+    'A second epsych_startup does not drop the client from the path');
+assert(~any(contains(strsplit(genpath_probe_(repo), pathsep), 'CarasLabDB-client')), ...
+    'The folders epsych_startup returns leave the client out');
+fprintf('PASS: the client is loaded by the door, and survives a second epsych_startup\n');
 
 % --- an isolated client: prefs file, client folder, vault, backend, no timer
 savedEPsych = localSavePrefs('EPsych');
@@ -279,20 +318,9 @@ t = '';
 try t = char(string(res.message)); catch, end
 end
 
-function found = localFindCaras(root)
-found = exist('labclient.Settings', 'class') == 8 && exist('CarasLabDB', 'class') == 8;
-if found, return, end
-cands = root;
-cands(end+1) = string(getenv('CARASLABDB'));
-cands(end+1) = string(getenv('CARASLABDB_ROOT'));
-cands(end+1) = string(fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'CarasLabDB'));
-for c = cands
-    if c ~= "" && isfolder(fullfile(c, '+labclient'))
-        addpath(c);
-        found = exist('labclient.Settings', 'class') == 8;
-        if found, return, end
-    end
-end
+function t = genpath_probe_(repo)
+% What epsych_startup returns for REPO (the folders it puts on the path).
+t = epsych_startup(repo, false);
 end
 
 function saved = localSavePrefs(group)

@@ -165,6 +165,19 @@ else
 end
 
 
+function tf = isLabClientFolder(p)
+% True for the lab database client submodule and everything below it.
+%
+% It is kept off the path by genpath (its folders hold tests, tools and a
+% second class folder that are not EPsych's to expose) and kept ON it by
+% removePathTree once labdb.Registry has loaded it through useLabClient.
+% Matched by its relative place in any checkout, so a client put on the path
+% by another EPsych tree is recognised too.
+
+tf = contains([normalisePath(p) filesep], [filesep 'external' filesep 'CarasLabDB-client' filesep], ...
+    'IgnoreCase', ispc);
+
+
 function entries = pathEntries()
 
 entries = strsplit(path,pathsep);
@@ -208,6 +221,12 @@ under = cellfun(@(e) pathIsUnder(e,root),entries);
 
 if ~any(under), return; end
 
+% The lab database client (external/CarasLabDB-client) is never ours to remove:
+% useLabClient put it on the path, and a MATLAB holds one copy of it for every
+% toolbox that records through it, so a re-run of this function must not drop it.
+under = under & ~cellfun(@isLabClientFolder,entries);
+if ~any(under), return; end
+
 ws = warning('off','MATLAB:rmpath:DirNotFound');
 rmpath(strjoin(entries(under),pathsep));
 warning(ws);
@@ -226,7 +245,8 @@ entries = strsplit(genpath(rootdir),pathsep);
 entries = entries(~cellfun(@isempty,entries));
 
 rel = cellfun(@(e) e(numel(rootdir)+1:end),entries,'UniformOutput',false);
-subdirs = strjoin(entries(~contains(rel,[filesep '.'])),pathsep);
+keep = ~contains(rel,[filesep '.']) & ~cellfun(@isLabClientFolder,entries);
+subdirs = strjoin(entries(keep),pathsep);
 
 
 function report_evictions(evicted,rootdir)

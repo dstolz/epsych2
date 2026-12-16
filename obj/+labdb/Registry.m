@@ -76,11 +76,11 @@ classdef Registry < epsych.SubjectRegistry
             why = "";
             try
                 if isMATLABReleaseOlderThan("R2024b")
-                    why = "the lab database client needs MATLAB R2024b or later";
+                    why = "The lab database client needs MATLAB R2024b or later.";
                     return
                 end
                 if ~license('test', 'Database_Toolbox')
-                    why = "the lab database client needs the Database Toolbox";
+                    why = "The lab database client needs the Database Toolbox.";
                     return
                 end
                 % The client's folder is not on the path as a rule: epsych_startup
@@ -92,7 +92,7 @@ classdef Registry < epsych.SubjectRegistry
                     ok = true;
                 else
                     if exist('labclient.Api', 'class') ~= 8 && ~isfile(fullfile(folder, 'useLabClient.m'))
-                        why = "the lab database client is missing: run git submodule update --init in the EPsych folder";
+                        why = "The lab database client is missing: run git submodule update --init.";
                         return
                     end
                     if exist('labclient.Api', 'class') ~= 8, addpath(folder); end
@@ -123,7 +123,7 @@ classdef Registry < epsych.SubjectRegistry
         function obj = Registry()
             [ok, why] = labdb.Registry.isAvailable();
             if ~ok
-                error('labdb:Registry:Unavailable', 'The lab database cannot be used here: %s.', why);
+                error('labdb:Registry:Unavailable', 'The lab database cannot be used here. %s', why);
             end
             obj.Weighings_ = containers.Map('KeyType', 'char', 'ValueType', 'char');
             % The shared sender: started once per MATLAB, only when the lab

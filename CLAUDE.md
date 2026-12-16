@@ -2085,3 +2085,11 @@ Before changing anything about it, read `external/CarasLabDB-client/INTEGRATING.
   pull request there; then move the submodule.
 - Run `python external/CarasLabDB-client/tools/check_integration.py .` before
   you finish.
+- The door, the lamp, the menu entry, the wording and the records follow
+  "One shape for every program" in `INTEGRATING.md`, so every lab program
+  looks and reads alike. EPsych differs where the database sits behind
+  `epsych.SubjectRegistry`, which any registry implements: the adapter's
+  methods keep that interface's names, the state is shown by the Subjects &
+  Projects window rather than by the client's lamp, and nothing of it shows
+  unless the registry is turned on (`documentation/labdb/labdb_Registry.md`,
+  "For developers").

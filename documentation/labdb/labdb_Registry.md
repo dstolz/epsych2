@@ -33,7 +33,7 @@ Without these, the Customize dialog does not offer the registry (it says why), a
 | A session saved on Stop (never a Preview) | One **behavior** event per subject. Its id is the session's `SessionUID`, which is also stored in the data file. It records the protocol name as `task`, the paradigm, and the number of completed trials. Its notes are the session notes. Its attributes hold the protocol file and version, box, rig, behavior GUI, roster ids and code versions. The data file is the event's output, with its SHA-256. |
 | **Save Data** again before the record was sent | The waiting record is replaced. |
 | **Save Data** again after it was sent | The new file is registered as replacing the old one at the same path. |
-| A weight entered or changed in the roster | One **husbandry** event, `measure = weight`, in grams. A second change to the same animal on the same day, made before the first was sent, replaces it: a typo fix is not a second weighing. |
+| A weight entered or changed in the roster | One **husbandry** event, `measure = weight`, in grams. A second change to the same animal on the same day, made before the first was sent, replaces it: a typo fix is not a second weighing. A change made after the first was sent is a second weighing: the first stays in the database, and EPsych's log says so in red and names the event. If the second one corrects the first, retract the first in the lab database app. |
 
 A record names the animal by its **link** (the roster subject's `RegistryID`), or by its roster name when it has no link. An animal the database does not have holds the record. The Database window's **Assign subjects...** lets you pick the right animal or create it, and the record is then sent.
 

@@ -26,7 +26,10 @@ classdef Registry < epsych.SubjectRegistry
     %   - a weighing typed into the roster, as a husbandry event. A second
     %     weighing of the same animal the same day, while the first is still
     %     waiting to be sent, REPLACES it -- a typo fix is not a second
-    %     weighing.
+    %     weighing. Once the first was sent it cannot be changed from here: the
+    %     second is a weighing of its own, the first stays in the database, and
+    %     the log says so, in red, with the event to retract there if it was a
+    %     mistake (labclient records events; it does not withdraw them).
     % A session saved again (RunExpt's Save Data) replaces its record while it
     % waits; once sent, the new bytes are registered as replacing the old file.
     %
@@ -196,15 +199,21 @@ classdef Registry < epsych.SubjectRegistry
                 char(string(when, 'yyyy-MM-dd')));
             % The same animal again the same day, its first weighing still
             % waiting: a correction, so it takes the first one's place.
+            earlier = "";
             if obj.Weighings_.isKey(key)
                 prior = string(obj.Weighings_(key));
                 if labdb.Registry.isWaiting_(prior)
                     b = labdb.Registry.withId_(b, prior);
+                else
+                    earlier = prior;
                 end
             end
             labclient.Outbox.put(b);
             obj.Weighings_(key) = char(b.bundle_id);
             vprintf(1, 'Weighing of %s (%.1f g) kept for the lab database.', subject.Name, grams);
+            if earlier ~= ""
+                labdb.Registry.sayEarlierWeighing_(subject.Name, earlier);
+            end
         end
 
         function T = subjectStatus(~, registryIds)
@@ -367,6 +376,27 @@ classdef Registry < epsych.SubjectRegistry
                 [~, state] = labclient.Outbox.read(id);
                 tf = any(state == ["pending" "held" "failed"]);
             catch
+            end
+        end
+
+        function sayEarlierWeighing_(name, id)
+            % Today's earlier weighing of this animal was sent before this
+            % one was typed: it stays in the database as a weighing, beside
+            % the new one. Nothing here can take it back, so a person is told
+            % which event it is, in case the new value corrects it.
+            try
+                [prior, state] = labclient.Outbox.read(id);
+                if ~any(state == ["done" "claimed"]), return, end
+                was = "";
+                d = prior.record.event.detail;
+                if isfield(d, 'weight_g') && isnumeric(d.weight_g) && isscalar(d.weight_g)
+                    was = sprintf(' (%.1f g)', d.weight_g);
+                end
+                vprintf(0, 1, ['The earlier weighing of %s today%s was already sent to the lab database and stays ' ...
+                    'there as a weighing of its own. If this one corrects it, retract the earlier one in the lab ' ...
+                    'database app: event %s.'], name, was, id);
+            catch ME
+                vprintf(2, 'labdb.Registry: the earlier weighing could not be looked up (%s)', ME.message);
             end
         end
 

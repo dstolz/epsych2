@@ -1,11 +1,20 @@
 classdef SessionClock < handle
     % gui.components.SessionClock(parent, options)
     % Compact status widget showing up to four live-updating readouts:
-    %   - Time since the most recent trial began (a redispatch of the same
-    %     trial -- Regenerate, a phase load -- does not count as one)
-    %   - Duration of the experiment since the first trial began
+    %   - Time since the most recent trial was completed
+    %   - Time since the first trial was completed
     %   - Duration of the experiment since the session was started
     %   - The current computer (wall-clock) time
+    %
+    % Both trial lines read "--" until a trial has been COMPLETED (NewData),
+    % and are timed from each record's computerTimestamp -- the same origin
+    % gui.components.History's Time column uses. A dispatch is not a trial:
+    % trial 1 is armed the moment the session starts, and on a paradigm the
+    % subject initiates it may sit armed for minutes, so a NewTrial-based
+    % clock read "since first trial" as the session duration and never
+    % restarted it when the first trial actually happened. Regenerate and a
+    % phase load re-dispatch the held trial; they complete nothing, so they
+    % move nothing here either.
     %
     % Right-click the widget for a context menu that toggles which lines
     % are shown, sizes the text, and resets the Session Duration line to 0
@@ -44,8 +53,8 @@ classdef SessionClock < handle
     % See also: gui.BehaviorGUI, gui.components.ElapsedTrialTimer, gui.components.NextTrial, epsych.Runtime
 
     properties
-        ShowTimeSinceLastTrial  (1,1) logical = true  % Time since the most recent trial began
-        ShowTimeSinceFirstTrial (1,1) logical = true  % Elapsed time since the first trial began
+        ShowTimeSinceLastTrial  (1,1) logical = true  % Time since the most recent trial was completed
+        ShowTimeSinceFirstTrial (1,1) logical = true  % Elapsed time since the first trial was completed
         ShowSessionDuration     (1,1) logical = true  % Elapsed time since RUNTIME.StartTime
         ShowClockTime           (1,1) logical = true  % Current wall-clock time
         UpdatePeriod (1,1) double {mustBePositive, mustBeFinite} = 1 % Display refresh interval (s)
@@ -69,13 +78,11 @@ classdef SessionClock < handle
 
     properties (Access = private)
         Timer_
-        NewTrialListener_ event.listener
+        NewDataListener_  event.listener
         ModeListener_     event.listener
         SessionStartTime_ datetime = NaT
-        FirstTrialTime_   datetime = NaT
-        LastTrialTime_    datetime = NaT
-        SeenBoxID_        (1,:) double = []  % Boxes whose trials have been stamped, paired with SeenTrialIndex_
-        SeenTrialIndex_   (1,:) double = []  % Last TrialIndex stamped per box: a NewTrial repeating it is a redispatch, not a trial
+        FirstTrialTime_   datetime = NaT  % Earliest trial completion seen (NaT = none yet)
+        LastTrialTime_    datetime = NaT  % Latest trial completion seen (NaT = none yet)
         StopTime_        datetime = NaT % Instant the session stopped; every elapsed line is measured to it while set
         Runtime_                         % Attached epsych.Runtime, for the session record; empty when standalone
         Started_ (1,1) logical = false  % Whether the host asked for ticks; a mode change must not start a clock nobody started
@@ -161,7 +168,7 @@ classdef SessionClock < handle
 
         function attachRuntime(obj, RUNTIME)
             % obj.attachRuntime(RUNTIME)
-            % Wire NewTrial and ModeChange listeners and capture the session
+            % Wire NewData and ModeChange listeners and capture the session
             % start time. Replaces any previously attached listener, and
             % releases a hold left over from an earlier session: attaching a
             % runtime is what says this clock is timing a new one.
@@ -169,7 +176,7 @@ classdef SessionClock < handle
                 obj
                 RUNTIME % epsych.Runtime
             end
-            delete(obj.NewTrialListener_);
+            delete(obj.NewDataListener_);
             delete(obj.ModeListener_);
             obj.StopTime_ = NaT;
             obj.SessionStartTime_ = NaT;
@@ -184,7 +191,7 @@ classdef SessionClock < handle
                 obj.SessionStartTime_ = datetime('now');
             end
             obj.seedTrialTimes_(RUNTIME);
-            obj.NewTrialListener_ = addlistener(RUNTIME.EVENTS, 'NewTrial', @(~,ev) obj.onNewTrial_(ev));
+            obj.NewDataListener_ = addlistener(RUNTIME.EVENTS, 'NewData', @(~,ev) obj.onNewData_(ev));
             obj.ModeListener_ = addlistener(RUNTIME.EVENTS, 'ModeChange', @(~,ev) obj.onModeChange_(ev));
             obj.updateDisplay_();
             vprintf(2, 'SessionClock attached to runtime')
@@ -306,7 +313,7 @@ classdef SessionClock < handle
             catch ME
                 vprintf(0, 1, ME)
             end
-            delete(obj.NewTrialListener_);
+            delete(obj.NewDataListener_);
             delete(obj.ModeListener_);
             try
                 if ~isempty(obj.ContextMenuH) && isvalid(obj.ContextMenuH)
@@ -440,95 +447,60 @@ classdef SessionClock < handle
             end
         end
 
-        function onNewTrial_(obj, ev)
-            % Stamp the most-recent-trial clock, and the first-trial clock
-            % the first time this fires. A trial arriving after the session
-            % stopped is ignored: the display stands at the stop instant, and
-            % stamping it there would only read as a trial that took no time.
-            %
-            % NewTrial is broadcast by every dispatch, not only by a new
-            % trial: gui.components.RegenerateTrial and a phase load during a
-            % run (gui.components.PhaseSelector's RegenerateOnLoad) re-arm the
-            % trial being held, with the same TrialIndex. Those must not
-            % restart "time since last trial", or a phase load reads as the
-            % animal having just done a trial.
+        function onNewData_(obj, ev)
+            % Stamp the trial clocks from a completed trial. The times are
+            % the records' own computerTimestamp (the first record for the
+            % first-trial line, the newest for the last-trial line), so a
+            % listener that ran late still reads when the trial ended; an
+            % event carrying no records falls back to now. A trial arriving
+            % after the session stopped is ignored: the display stands at
+            % the stop instant, and stamping it there would only read as a
+            % trial that took no time. A review re-notifies NewData as it
+            % seeks, which says nothing about the wall clock.
             if obj.IsStopped, return; end
-            if nargin > 1 && ~obj.isNewTrialIndex_(ev), return; end
-            now_ = datetime('now');
-            if isnat(obj.FirstTrialTime_)
-                obj.FirstTrialTime_ = now_;
+            try
+                if ~isempty(obj.Runtime_) && obj.Runtime_.ReviewMode, return; end
+            catch
             end
-            obj.LastTrialTime_ = now_;
+            [first, last] = gui.components.SessionClock.recordTimes_(ev);
+            if isnat(first), first = datetime('now'); end
+            if isnat(last),  last  = datetime('now'); end
+            obj.noteCompletion_(first, last);
             obj.updateDisplay_();
         end
 
-        function tf = isNewTrialIndex_(obj, ev)
-            % tf = isNewTrialIndex_(obj, ev)
-            % True when this NewTrial carries a TrialIndex its box has not
-            % shown before, and record it. An event without trial data (a
-            % paradigm broadcasting NewTrial itself) counts as a trial, as
-            % every NewTrial did before redispatches were told apart.
-            try
-                box = double(ev.Data.BoxID);
-                idx = double(ev.Data.TrialIndex);
-            catch
-                tf = true;
-                return
+        function noteCompletion_(obj, first, last)
+            % Widen the [first, last] completion span to include this one.
+            % Boxes complete independently, so first is the earliest seen
+            % on any box and last the latest.
+            if isnat(obj.FirstTrialTime_) || first < obj.FirstTrialTime_
+                obj.FirstTrialTime_ = first;
             end
-            if ~isscalar(box) || ~isscalar(idx)
-                tf = true;
-                return
-            end
-            k = find(obj.SeenBoxID_ == box, 1);
-            tf = isempty(k) || obj.SeenTrialIndex_(k) ~= idx;
-            obj.markSeen_(box, idx);
-        end
-
-        function markSeen_(obj, box, idx)
-            % Remember the TrialIndex last stamped for one box.
-            k = find(obj.SeenBoxID_ == box, 1);
-            if isempty(k)
-                obj.SeenBoxID_(end+1)      = box;
-                obj.SeenTrialIndex_(end+1) = idx;
-            else
-                obj.SeenTrialIndex_(k) = idx;
+            if isnat(obj.LastTrialTime_) || last > obj.LastTrialTime_
+                obj.LastTrialTime_ = last;
             end
         end
 
         function seedTrialTimes_(obj, RUNTIME)
             % seedTrialTimes_(obj, RUNTIME)
-            % Start the trial clocks from what the runtime already did. A
-            % behavior GUI is built from the PsychTimer StartFcn, AFTER
-            % ep_TimerFcn_Start has set RUNTIME.TRIALS -- and set.TRIALS is
-            % what dispatches trial 1 and broadcasts its NewTrial. Listening
-            % from here on, the clock never saw that trial: "since last trial"
-            % read "--" for all of trial 1 and "since first trial" was
-            % measured from trial 2. Runtime.StartTime is stamped just after
-            % that first dispatch, and each completed trial's record carries
-            % its computerTimestamp, taken an instant before the next dispatch.
-            obj.FirstTrialTime_  = NaT;
-            obj.LastTrialTime_   = NaT;
-            obj.SeenBoxID_       = [];
-            obj.SeenTrialIndex_  = [];
+            % Start the trial clocks from trials already completed before
+            % this clock was attached (a GUI rebuilt or a clock added mid-
+            % session). A trial that has only been DISPATCHED -- trial 1 is,
+            % the moment the session starts -- has not happened yet, so with
+            % no completed record the lines read "--".
+            obj.FirstTrialTime_ = NaT;
+            obj.LastTrialTime_  = NaT;
             try
                 if RUNTIME.ReviewMode, return; end
                 T = RUNTIME.TRIALS;
-                if isempty(T) || isnat(RUNTIME.StartTime), return; end
-                obj.FirstTrialTime_ = RUNTIME.StartTime;
-                obj.LastTrialTime_  = RUNTIME.StartTime;
-                last = RUNTIME.StartTime;
                 % ep_TimerFcn_Start creates no DATA field; the first completed
                 % trial does.
-                hasData = isfield(T, 'DATA');
+                if isempty(T) || ~isfield(T, 'DATA'), return; end
                 for i = 1:numel(T)
-                    obj.markSeen_(double(T(i).BoxID), double(T(i).TrialIndex));
-                    if ~hasData || isempty(T(i).DATA), continue; end
-                    ts = T(i).DATA(end).computerTimestamp;
-                    if isa(ts, 'datetime') && isscalar(ts) && ~isnat(ts) && ts > last
-                        last = ts;
-                    end
+                    [first, last] = gui.components.SessionClock.dataTimes_(T(i).DATA);
+                    if isnat(first), continue; end
+                    obj.noteCompletion_(first, last);
                 end
-                obj.LastTrialTime_ = last;
             catch ME
                 vprintf(3, 'gui.components.SessionClock: trial clocks not seeded from the runtime (%s)', ME.message)
             end
@@ -818,6 +790,32 @@ classdef SessionClock < handle
             if isempty(tag)
                 tag = 'gui_SessionClock';
             end
+        end
+
+        function [first, last] = recordTimes_(ev)
+            % [first, last] = recordTimes_(ev)
+            % Completion times out of a NewData payload (an epsych.TrialsData
+            % whose Data is one TRIALS entry). NaT when the event carries no
+            % usable records, e.g. a paradigm broadcasting NewData itself.
+            first = NaT;
+            last  = NaT;
+            try
+                [first, last] = gui.components.SessionClock.dataTimes_(ev.Data.DATA);
+            catch
+            end
+        end
+
+        function [first, last] = dataTimes_(D)
+            % [first, last] = dataTimes_(D)
+            % computerTimestamp of the first and the newest record of a DATA
+            % array; NaT where a record has none.
+            first = NaT;
+            last  = NaT;
+            if ~isstruct(D) || isempty(D) || ~isfield(D, 'computerTimestamp'), return; end
+            t = D(1).computerTimestamp;
+            if isa(t, 'datetime') && isscalar(t), first = t; end
+            t = D(end).computerTimestamp;
+            if isa(t, 'datetime') && isscalar(t), last = t; end
         end
 
         function points = clampFontSize_(points)

@@ -36,7 +36,7 @@ assert(isscalar(T), 'expected exactly one new SessionClock timer (found %d)', nu
 
 
 % 1. A running session counts ---------------------------------------------
-notify(rt.EVENTS, 'NewTrial');
+notify(rt.EVENTS, 'NewData');
 assert(~c.IsStopped, 'a clock over a running session should not be held');
 assert(strcmp(T.Running,'on'), 'a started clock should be ticking');
 
@@ -84,7 +84,7 @@ fprintf('PASS: the computer time holds at the stop and the timer stops\n');
 
 % 4. A trial arriving after the stop is ignored ---------------------------
 lastHeld = lineText(c, 'LastTrial');
-notify(rt.EVENTS, 'NewTrial');
+notify(rt.EVENTS, 'NewData');
 assert(strcmp(lineText(c,'LastTrial'), lastHeld), ...
     'a trial after the stop must not re-stamp the held display');
 fprintf('PASS: a trial arriving after the stop leaves the hold alone\n');

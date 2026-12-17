@@ -5,7 +5,7 @@ function smoke_test_sessionclock()
 % visibility control, right-click toggle simulation, font-size control
 % (programmatic, menu presets, clamping), per-PreferenceTag
 % persistence across instances (remembers user choices "per BehaviorGUI"),
-% NewTrial/StartTime timing sources, and teardown. Headless-safe: every
+% NewData/StartTime timing sources, and teardown. Headless-safe: every
 % figure is closed and every test preference removed before returning.
 %
 %   matlab -batch "run('tmp/smoke_test_sessionclock.m')"
@@ -114,7 +114,7 @@ assert(strcmp(c2.PreferenceTag, PREF_TAG_B), ...
     'PreferenceTag should default to the ancestor figure Tag (BehaviorGUI scoping)');
 fprintf('PASS: PreferenceTag infers the hosting figure''s Tag\n');
 
-% 7. Runtime timing sources: StartTime, NewTrial ---------------------------
+% 7. Runtime timing sources: StartTime, NewData ---------------------------
 rt = epsych.Runtime;
 rt.isTest = true;
 rt.EVENTS = epsych.EventHub;
@@ -128,7 +128,12 @@ assert(contains(c1.LabelH.SessionDuration.Text, '00:00:0'), ...
     'session duration should read close to zero right after attach (got "%s")', c1.LabelH.SessionDuration.Text);
 fprintf('PASS: attachRuntime falls back to now() for an unset StartTime\n');
 
-rt.EVENTS.notify('NewTrial'); % first trial
+rt.EVENTS.notify('NewTrial'); % a dispatch is not a completed trial
+c1.refresh();
+assert(contains(c1.LabelH.LastTrial.Text, '--'), ...
+    'a dispatch must not stamp the last-trial line (got "%s")', c1.LabelH.LastTrial.Text);
+
+rt.EVENTS.notify('NewData'); % first trial completed
 c1.refresh();
 assert(contains(c1.LabelH.LastTrial.Text, '00:00:0'), ...
     'time since last trial should read close to zero (got "%s")', c1.LabelH.LastTrial.Text);
@@ -136,13 +141,13 @@ assert(contains(c1.LabelH.FirstTrial.Text, '00:00:0'), ...
     'time since first trial should read close to zero (got "%s")', c1.LabelH.FirstTrial.Text);
 
 pause(1.5);
-rt.EVENTS.notify('NewTrial'); % second trial, ~1.5s later
+rt.EVENTS.notify('NewData'); % second trial, ~1.5s later
 c1.refresh();
 assert(contains(c1.LabelH.LastTrial.Text, '00:00:0'), ...
-    'time since last trial should reset to ~0 on every NewTrial (got "%s")', c1.LabelH.LastTrial.Text);
+    'time since last trial should reset to ~0 on every NewData (got "%s")', c1.LabelH.LastTrial.Text);
 assert(~contains(c1.LabelH.FirstTrial.Text, '00:00:00'), ...
-    'time since first trial should not reset on the second NewTrial (got "%s")', c1.LabelH.FirstTrial.Text);
-fprintf('PASS: NewTrial resets last-trial every time but stamps first-trial once\n');
+    'time since first trial should not reset on the second NewData (got "%s")', c1.LabelH.FirstTrial.Text);
+fprintf('PASS: NewData resets last-trial every time but stamps first-trial once\n');
 
 % 8. Start/stop the periodic refresh timer ---------------------------------
 c1.refresh();

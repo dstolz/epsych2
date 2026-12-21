@@ -55,6 +55,7 @@ A typical session looks like this:
    - Click the **Subjects** toolbar button (or **Subjects → Subjects & Projects...**, Ctrl+B).
    - Pick a project on the left, tick the animals running today, and press **Add Checked to Session**. Each one gets a free box and the protocol it last ran, and the checked animals become the session's whole subject list — anyone already in the table is removed, so a leftover from an earlier commit cannot follow you into the run.
    - For an animal that is not in the roster yet, use **New Subject...** in the same window; it opens the usual subject dialog and files the animal into the selected project.
+   - For a quicker route from one project, use the **Add Subjects** toolbar button (or **Subjects → Add Subjects from Project...**, Ctrl+A). It opens on the same project and lists only its active subjects. Like Subjects & Projects it replaces the session's subjects, unless you tick **Keep subjects already in the session** to add to them. See [Add Subjects](../gui/gui_QuickAddSubjects.md).
    - See [Subjects & Projects](../gui/gui_SubjectManager.md) for the full window.
 5. (Optional) Sanity check the protocol/trials:
    - Right-click the subject row and choose **View Trials** to preview compiled trials.
@@ -85,6 +86,7 @@ Selecting a row prints the selected subject's details to the MATLAB command wind
 A toolbar under the menu bar gives one-click access to the most common menu actions. Hover any tool for its tooltip. From left to right:
 
 - **Subjects** (person beside a list): opens the [Subjects & Projects](../gui/gui_SubjectManager.md) window, where you pick several animals at once and commit them to the session — same as **Subjects → Subjects & Projects...** (Ctrl+B). Available in every state, including during a run; it is the commit action inside it that refuses while a session is running.
+- **Add Subjects** (person with a green arrow): opens the quick [Add Subjects](../gui/gui_QuickAddSubjects.md) dialog — a project dropdown, starting on the project Subjects & Projects was last left on, and a table of its active subjects. The ticked subjects replace everyone in the session, or are added to them when **Keep subjects already in the session** is ticked. Same as **Subjects → Add Subjects from Project...** (Ctrl+A). Disabled while a session is running.
 - **Remove Subject** (person with a red minus): removes the selected subject (or clears the session if there is only one subject).
 - **Reload Protocols** (circular arrow): reloads every subject's protocol from its `.eprot` on disk — same as **Subjects → Reload All Protocols from Disk** (Ctrl+R). The one-click "everyone onto the freshly saved file" after editing in the Protocol Designer.
 - **Save Data** (arrow into a tray): invokes the configured saving function to write data to disk. Enabled only after **Stop**, or on an error.
@@ -247,6 +249,7 @@ The recording paths in force for a session live on `RunExpt.PATHS`, seeded from 
 
 - **Subjects**: everything about who is in the session and who exists in the lab.
   - Subjects & Projects... (`Ctrl+B`) — the [subject manager](../gui/gui_SubjectManager.md). Available in every state, including during a run, so an animal's notes stay readable mid-session.
+  - Add Subjects from Project... (`Ctrl+A`) — the quick [Add Subjects](../gui/gui_QuickAddSubjects.md) dialog: one project, tick and add. Replaces the session's subjects unless its **Keep subjects already in the session** box is ticked. Disabled while a session is running.
   - Remove Selected Subject — takes the selected row out of the session; the roster is untouched.
   - Reload All Protocols from Disk (`Ctrl+R`) — reloads every subject's protocol object from its `.eprot`, reporting how many were updated, already latest, or failed.
   - Open Roster File... / New Roster File... — open an existing `.esub` roster or create a new one for this rig. Point several rigs at one file on a shared drive to share a roster. There is no default location and no fallback: until this is answered once — here, or when Subjects & Projects asks at the first project — the rig has no roster.

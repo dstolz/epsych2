@@ -175,6 +175,25 @@ switch name
             "................"
             "................"];
 
+    case "quickadd" % person with a green arrow: straight into the session
+        rows = [ ...
+            "................"
+            "...kkkk........."
+            "..kssssk........"
+            "..kssssk........"
+            "..kssssk........"
+            "...kkkk......g.."
+            "..kkkkkk.....gg."
+            ".kssssssk.gggggg"
+            ".kssssssk.gggggg"
+            ".kssssssk....gg."
+            ".kssssssk....g.."
+            ".kkkkkkkk......."
+            "................"
+            "................"
+            "................"
+            "................"];
+
     case "removesubject" % person with a red minus
         rows = [ ...
             "................"

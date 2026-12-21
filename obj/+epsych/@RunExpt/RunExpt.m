@@ -99,6 +99,7 @@ classdef RunExpt < handle
         OpenParameterDebugger(self)     % Open the parameter debugger window
         OpenMetricsExplorer(self)       % Open the psychophysics metrics explorer window
         OpenSubjectManager(self)        % Open the Subjects & Projects manager window
+        OpenQuickAddSubjects(self)      % Open the quick Add Subjects dialog (one project, tick and add)
         OpenSessionForReview(self, datafile) % Reopen a saved session in its behavior GUI
         ShowSubjectInManager(self, idx) % Open the manager with the selected session subject revealed
         DefineRosterFile(self, mode)    % Open or create the subject roster (.esub) this rig uses

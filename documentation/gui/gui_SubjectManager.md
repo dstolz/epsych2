@@ -9,6 +9,8 @@ gui.SubjectManager      % or standalone, from the command line
 
 > **Status: under development.** Run `tmp/smoke_test_subject_manager.m` after any change.
 
+> For the everyday case of one project, the quick [Add Subjects](gui_QuickAddSubjects.md) dialog (`Ctrl+A`) is faster. It opens on the project this window was last left on, replaces the session's subjects the same way, and has a checkbox to add to them instead.
+
 ---
 
 ## What it replaces

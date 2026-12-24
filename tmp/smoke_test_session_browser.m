@@ -26,6 +26,11 @@ if exist('epsych.SessionFiles', 'class') ~= 8
     run(fullfile(here, '..', 'epsych_startup.m'));
 end
 
+% No record of this run may reach a person's outbox: the "none" registry
+% stands in for whatever this computer is set up with.
+epsych.SubjectRegistry.current(Use = epsych.SubjectRegistry());
+cleanupReg = onCleanup(@() epsych.SubjectRegistry.current(Reset=true));
+
 fprintf('\n=== gui.SessionBrowser Smoke Test ===\n\n');
 
 savedSubjects = localSavePrefs('ep_RunExpt_Subjects');

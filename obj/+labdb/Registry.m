@@ -126,13 +126,7 @@ classdef Registry < epsych.SubjectRegistry
                 error('labdb:Registry:Unavailable', 'The lab database cannot be used here. %s', why);
             end
             obj.Weighings_ = containers.Map('KeyType', 'char', 'ValueType', 'char');
-            % The shared sender: started once per MATLAB, only when the lab
-            % database is turned on in labclient's settings.
-            try
-                labclient.Sync.start(IfEnabled=true);
-            catch ME
-                vprintf(0, 1, ME);
-            end
+            labdb.Registry.startSender_();
         end
 
         function delete(obj)
@@ -161,6 +155,9 @@ classdef Registry < epsych.SubjectRegistry
                 c = labclient.Outbox.counts();
                 st.Pending = double(c.pending);
                 st.NeedYou = double(c.held) + double(c.failed);
+                % Damaged record files, counted apart from interface 20 on;
+                % the client's own lamp counts them as needing a person.
+                if isfield(c, 'unreadable'), st.NeedYou = st.NeedYou + double(c.unreadable); end
             catch ME
                 vprintf(2, 'labdb.Registry: outbox counts unavailable (%s)', ME.message);
             end
@@ -174,6 +171,7 @@ classdef Registry < epsych.SubjectRegistry
             else
                 obj.Suspension_ = [];   % clearing the handle resumes the sender
             end
+            labdb.Registry.startSender_();
         end
 
         function sessionSaved(obj, records)
@@ -184,35 +182,42 @@ classdef Registry < epsych.SubjectRegistry
                 try
                     obj.recordSession_(rec, s);
                 catch ME
-                    vprintf(0, 1, ME);
-                    vprintf(0, 1, 'The session of "%s" could not be recorded for the lab database.', rec.Subject);
+                    vprintf(0, 1, 'Lab database: the session of %s was not recorded (%s).', rec.Subject, ME.message);
+                    vprintf(2, ME);
                 end
             end
         end
 
         function weightMeasured(obj, subject, grams, when)
             if ~labdb.Registry.recordingOn_() || ~(isfinite(grams) && grams > 0), return, end
-            s = labclient.Settings.load();
-            b = labdb.SessionBundle.weight(subject, grams, when, s);
-            if isempty(when.TimeZone), when.TimeZone = 'local'; end
-            key = sprintf('%s|%s', labdb.SessionBundle.subjectId(subject.RegistryID, subject.Name), ...
-                char(string(when, 'yyyy-MM-dd')));
-            % The same animal again the same day, its first weighing still
-            % waiting: a correction, so it takes the first one's place.
-            earlier = "";
-            if obj.Weighings_.isKey(key)
-                prior = string(obj.Weighings_(key));
-                if labdb.Registry.isWaiting_(prior)
-                    b = labdb.Registry.withId_(b, prior);
-                else
-                    earlier = prior;
+            try
+                s = labclient.Settings.load();
+                b = labdb.SessionBundle.weight(subject, grams, when, s);
+                if isempty(when.TimeZone), when.TimeZone = 'local'; end
+                key = sprintf('%s|%s', labdb.SessionBundle.subjectId(subject.RegistryID, subject.Name), ...
+                    char(string(when, 'yyyy-MM-dd')));
+                % The same animal again the same day, its first weighing still
+                % waiting: a correction, so it takes the first one's place.
+                earlier = "";
+                if obj.Weighings_.isKey(key)
+                    prior = string(obj.Weighings_(key));
+                    if labdb.Registry.isWaiting_(prior)
+                        b = labdb.Registry.withId_(b, prior);
+                    else
+                        earlier = prior;
+                    end
                 end
-            end
-            labclient.Outbox.put(b);
-            obj.Weighings_(key) = char(b.bundle_id);
-            vprintf(1, 'Weighing of %s (%.1f g) kept for the lab database.', subject.Name, grams);
-            if earlier ~= ""
-                labdb.Registry.sayEarlierWeighing_(subject.Name, earlier);
+                [~, why] = labclient.Outbox.put(b);
+                labdb.Registry.startSender_();
+                obj.Weighings_(key) = char(b.bundle_id);
+                vprintf(1, 'Weighing of %s (%.1f g) kept for the lab database.', subject.Name, grams);
+                labdb.Registry.sayHeld_('weighing', subject.Name, why);
+                if earlier ~= ""
+                    labdb.Registry.sayEarlierWeighing_(subject.Name, earlier);
+                end
+            catch ME
+                vprintf(0, 1, 'Lab database: the weighing of %s was not recorded (%s).', subject.Name, ME.message);
+                vprintf(2, ME);
             end
         end
 
@@ -332,8 +337,9 @@ classdef Registry < epsych.SubjectRegistry
             [prior, state] = labclient.Outbox.read(id);
             if state == "" || state ~= "done"
                 % Not sent yet (or never kept): this capture is the record.
-                labclient.Outbox.put(b);
+                [~, why] = labclient.Outbox.put(b);
                 vprintf(1, 'Session of %s kept for the lab database (%s).', rec.Subject, id);
+                labdb.Registry.sayHeld_('session', rec.Subject, why);
                 return
             end
             % Sent already, and saved again since: the new bytes are a file of
@@ -368,6 +374,27 @@ classdef Registry < epsych.SubjectRegistry
             if ~tf
                 vprintf(2, 'labdb.Registry: the lab database is turned off on this computer; nothing recorded.');
             end
+        end
+
+        function startSender_()
+            % The shared sender, one timer per MATLAB, only when the lab
+            % database is turned on in labclient's settings. Asked again
+            % after each run and weighing, because EPsych's error path
+            % (ep_TimerFcn_Error) deletes every timer; a no-op while the
+            % timer is there. Never throws.
+            try
+                labclient.Sync.start(IfEnabled=true);
+            catch ME
+                vprintf(0, 1, ME);
+            end
+        end
+
+        function sayHeld_(what, name, why)
+            % A record the database would refuse is kept and held; WHY is
+            % Outbox.put's reasons, empty when there is nothing to say.
+            if isempty(why), return, end
+            vprintf(1, 'Lab database: the %s of %s was kept and is held (%s).', ...
+                what, name, char(strjoin(string(why), '; ')));
         end
 
         function tf = isWaiting_(id)

@@ -341,7 +341,8 @@ Rules that matter:
     (`notifySessionRunning`/`notifySessionSaved`/`notifyWeight`):
     `PsychTimerStart` suspends (`true`), and `SaveDataCallback` records
     after a SUCCESSFUL save (never a Preview) and resumes (`false`)
-    whether or not the save worked. The trial loop shares the MATLAB
+    whether or not the save worked; `PsychTimerError` resumes too, since
+    `ep_TimerFcn_Error` rethrows before the save. The trial loop shares the MATLAB
     thread with anything an adapter sends.
   - An adapter must record locally and send later, never during a run.
     `subjectStatus` answers from a cache (with `AsOf`); `findSubjects`
@@ -771,6 +772,8 @@ and no other EPsych file may name `labclient`.
   setup (settings, vault password, storage roots), one outbox and one sender,
   whichever toolbox records. `sessionRunning(true)` holds a
   `labclient.Sync.suspend()` handle, and clearing it resumes the sender.
+  `Sync.start(IfEnabled=true)` is asked again after each run and weighing,
+  since `ep_TimerFcn_Error` deletes every timer.
   Records are kept only while labclient's `Enabled` is on (as ephys_analysis
   does); the lamp then reads "off". A save after the record was SENT goes as
   a `labclient.Bundles.files` replacement (`Replaces` = the artifact of the
@@ -788,7 +791,8 @@ and no other EPsych file may name `labclient`.
   and has no dataset folder, so any MATLAB may send it. The output's
   artifact id is derived from the SessionUID and the file's SHA-256, so a
   record rebuilt from the same bytes names the same file. ephys_analysis's
-  copySessions dedups against it by bytes (`labclient.Sync.copyOf`).
+  copy of the same file finds this event by those bytes and is filed as a copy
+  when the start time and trial count agree, else held (**File as copy**).
 - Standing proof `tmp/smoke_test_labdb_registry.m` (SKIPPED without the
   submodule; it also proves the start-up and absent-client rules above) over `labclient.FakeBackend`, in a temporary prefs file, client
   folder and vault (documentation/labdb/labdb_Registry.md)
@@ -2105,7 +2109,10 @@ Before changing anything about it, read `external/CarasLabDB-client/INTEGRATING.
 - Never edit files under `external/CarasLabDB-client`. A missing feature is a
   pull request there; then move the submodule.
 - Run `python external/CarasLabDB-client/tools/check_integration.py .` before
-  you finish.
+  you finish; CI runs it too (`.github/workflows/lab-database.yml`).
+- A script or test that adds or weighs roster subjects stands the "none"
+  registry in first (`epsych.SubjectRegistry.current(Use = ...)`), so nothing
+  reaches a person's outbox.
 - The door, the lamp, the menu entry, the wording and the records follow
   "One shape for every program" in `INTEGRATING.md`, so every lab program
   looks and reads alike. EPsych differs where the database sits behind

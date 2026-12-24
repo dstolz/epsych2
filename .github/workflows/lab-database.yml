@@ -1,0 +1,19 @@
+name: Lab database
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git submodule update --init external/CarasLabDB-client
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: python external/CarasLabDB-client/tools/check_integration.py .

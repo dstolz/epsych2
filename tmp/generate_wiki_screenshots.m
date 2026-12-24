@@ -29,6 +29,11 @@ addpath(fullfile(repoRoot, 'examples', 'detection_task'));
 addpath(fullfile(repoRoot, 'examples', 'customgui'));
 addpath(fullfile(repoRoot, 'examples', 'two_afc'));
 
+% No record of this run may reach a person's outbox: the "none" registry
+% stands in for whatever this computer is set up with.
+epsych.SubjectRegistry.current(Use = epsych.SubjectRegistry());
+cleanupReg = onCleanup(@() epsych.SubjectRegistry.current(Reset=true));
+
 if isempty(options.OutputDir)
     options.OutputDir = fullfile(fileparts(repoRoot), 'epsych2.wiki', 'images');
 end
@@ -685,7 +690,14 @@ ST = gui.SelfTest(RE);
 drawnow
 % runSelected already selects the first row needing attention and expands its
 % detail pane, which is the point of the shot.
+%
+% Check A7 judges the registry this computer is set up with, and would call it
+% broken with the stand-in there: the subjects are in, so the stand-in steps
+% aside for the run only.
+epsych.SubjectRegistry.current(Reset=true);
+standIn = onCleanup(@() epsych.SubjectRegistry.current(Use = epsych.SubjectRegistry()));
 ST.runSelected([epsych.SelfTest.catalog().id]);
+clear standIn
 drawnow
 fig = ST.H.figure;
 fig.Position(3:4) = [1040 620];

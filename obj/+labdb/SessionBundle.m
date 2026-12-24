@@ -13,10 +13,11 @@ classdef SessionBundle
     % Headless and static, so the mapping is testable with no server, no
     % Database Toolbox and no outbox.
     %
-    % The behavior event's id IS the session's SessionUID. Every copy of the
-    % data file carries it (Info.SessionUID), which is what lets a second
-    % copier (ephys_analysis's copySessions) find this event instead of making
-    % another; labclient's copy rule already matches the file's bytes.
+    % The behavior event's id IS the session's SessionUID, which every copy of
+    % the data file carries (Info.SessionUID). ephys_analysis's copy of the
+    % same file finds this event by the file's bytes and files its record as a
+    % copy of it when the start time and the number of trials agree; otherwise
+    % that record is held for a person (File as copy in the Database window).
     %
     % See also: labdb.Registry, epsych.SessionRecord, epsych.SubjectRegistry
 

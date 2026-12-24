@@ -737,6 +737,11 @@ classdef RunExpt < handle
             % stack to the command window as "Error while evaluating
             % StartFcn"); they are put into an MException so that
             % ep_TimerFcn_Error can log and rethrow it as one record.
+            %
+            % Because of that rethrow the save below may never be reached,
+            % so the subject registry is told here, however this returns,
+            % that the run is over and it may send again.
+            cleanupRegistry = onCleanup(@() epsych.SubjectRegistry.notifySessionRunning(false));
             if nargin < 2
                 evt = [];
             end

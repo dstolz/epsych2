@@ -14,6 +14,11 @@ function smoke_test_subject_manager()
 
 epsych_startup
 
+% No record of this run may reach a person's outbox: the "none" registry
+% stands in for whatever this computer is set up with.
+epsych.SubjectRegistry.current(Use = epsych.SubjectRegistry());
+cleanupReg = onCleanup(@() epsych.SubjectRegistry.current(Reset=true));
+
 savedSubjectPrefs = localSavePrefs('ep_RunExpt_Subjects');
 savedGuiPrefs     = localSavePrefs('epsych2_gui_SubjectManager');
 

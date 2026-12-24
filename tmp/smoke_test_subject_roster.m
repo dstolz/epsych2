@@ -14,6 +14,11 @@ function smoke_test_subject_roster()
 
 epsych_startup
 
+% No record of this run may reach a person's outbox: the "none" registry
+% stands in for whatever this computer is set up with.
+epsych.SubjectRegistry.current(Use = epsych.SubjectRegistry());
+cleanupReg = onCleanup(@() epsych.SubjectRegistry.current(Reset=true));
+
 % The roster path and the data root are both preferences this test writes.
 % Snapshot first, then register the cleanup by value: onCleanup cannot call a
 % nested function over variables assigned after it was created.

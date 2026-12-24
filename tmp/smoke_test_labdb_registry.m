@@ -1,8 +1,9 @@
 function smoke_test_labdb_registry()
 % smoke_test_labdb_registry()
-% labdb.Registry end to end over labclient.FakeBackend: no server, no
-% Database Toolbox, a temporary client folder, preference store and vault, so
-% nothing of the user's is read or written. A session saved in EPsych becomes
+% labdb.Registry end to end over labclient.FakeBackend: no server, a
+% temporary client folder, preference store and vault, so nothing of the
+% user's is read or written (the Database Toolbox license is still needed:
+% labdb.Registry.isAvailable asks for it). A session saved in EPsych becomes
 % one behavior event (its id the SessionUID) with the data file as its output;
 % sending twice writes once; a session saved again replaces its record while
 % it waits and registers the new bytes as replacing the old file once sent; an

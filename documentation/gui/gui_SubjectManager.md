@@ -308,7 +308,7 @@ The column is read from the registry's cache, so a repaint never waits on the ne
 | **Link Selected Subject...** | Pick the registry animal this subject is. Names closest to the roster name are listed first, and animals already linked elsewhere are not offered. Sex and species are copied from the registry. |
 | **Unlink Selected Subject** | Clears the link. |
 | **Import Subjects into Project...** | Tick registry animals to bring into the selected project. When the project is linked, its registry project's animals are listed. This is `epsych.SubjectRoster.importSubjects`, so an animal already here is linked, not duplicated, and keeps its settings. |
-| **Link Project...** | Links the selected project to a registry project. |
+| **Link Project...** | Links the selected project to a registry project. Refused while a session runs, for the same reason as **Refresh Status**. |
 | **Refresh Status** | Re-reads the registry for every linked subject. Refused while a session runs, because it reads on the trial loop's thread. |
 | **Retire Endpointed Subjects in Project...** | Lists the active members with an endpoint and retires them on confirmation. It is never automatic. |
 | **Settings...** | The registry's own window. |

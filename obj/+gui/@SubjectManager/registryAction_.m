@@ -17,8 +17,8 @@ function out = registryAction_(self, action, varargin)
 %                         weights; OUT true to go ahead
 %
 % Nothing here contacts the registry during a session: a lookup then is told
-% to stay with what the registry already holds (CacheOnly), and Refresh says
-% why it will not. The two questions an operator is asked go through
+% to stay with what the registry already holds (CacheOnly), and Refresh and
+% Link Project say why they will not. The two questions an operator is asked go through
 % RegistryPickerFcn and RegistryConfirmFcn, so a test can answer them.
 %
 % See also: gui.SubjectManager.updateRegistryView_, epsych.SubjectRoster.importSubjects
@@ -111,6 +111,11 @@ try
             self.refresh();
 
         case 'linkProject'
+            if running
+                self.setStatus_(sprintf(['Not while a session runs: listing the %s projects reads it ' ...
+                    'on the thread the trial loop runs on.'], label));
+                return
+            end
             pid = self.selectedProject_();
             if isempty(pid), return, end
             p = self.Roster.findProject(pid);

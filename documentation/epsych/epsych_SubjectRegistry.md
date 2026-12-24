@@ -28,7 +28,7 @@ The two are joined by **`RegistryID`**, a field on each roster subject and proje
 |---|---|---|
 | `sessionRunning(true)` | `RunExpt.PsychTimerStart`, as the trial loop starts | — |
 | `sessionSaved(records)` | `RunExpt.SaveDataCallback`, after the saving function returned; never for a Preview | one [`epsych.SessionRecord`](#epsychsessionrecord) per subject |
-| `sessionRunning(false)` | `SaveDataCallback`, after the save, whether it worked or not | — |
+| `sessionRunning(false)` | `SaveDataCallback`, after the save, whether it worked or not; and `RunExpt.PsychTimerError`, when a run ends in an error (so it can arrive twice) | — |
 | `weightMeasured(subject, grams, when)` | `SubjectRoster.addSubject` with a finite weight; `updateSubject` when the weight **changes** | the roster record |
 
 The weight hook sits in the roster, so every edit path reaches it: the add-subject dialog, `RunExpt.EditSubjectDetails` and the manager. `EditSubjectDetails` mirrors every edit with the weight it already had, which is why an unchanged weight is not a weighing. A weighing is reported whether or not the roster write landed, because the animal was weighed either way.

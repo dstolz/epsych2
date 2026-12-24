@@ -17,17 +17,19 @@ It is optional. EPsych works the same without it, and with it **a database that 
 | **Save Data** again after it was sent | The new file is registered as replacing the old one at the same path. |
 | A weight entered or changed in the roster | One **husbandry** event, `measure = weight`, in grams. A second change to the same animal on the same day, made before the first was sent, replaces it: a typo fix is not a second weighing. A change made after the first was sent is a second weighing: the first stays in the database, and EPsych's log says so in red and names the event. If the second one corrects the first, retract the first in the lab database app. |
 
-A record names the animal by its **link** (the roster subject's `RegistryID`), or by its roster name when it has no link. An animal the database does not have holds the record. The Database window's **Assign subjects...** lets you pick the right animal or create it, and the record is then sent.
+A record names the animal by its **link** (the roster subject's `RegistryID`), or by its roster name when it has no link. An animal the database does not have holds the record. The Database window's **Assign subjects...** lets you pick the right animal, and the record is then sent. Until the lab has cut over from its master log, new animals are entered there and cannot be created here: the record stays held, and is assigned or released once the animal has arrived in the database.
 
-ephys_analysis, copying a recording session that includes the ePsych file, finds this event by the file's bytes and records its copy as a file of it. It does not create a second behavior event.
+When ephys_analysis copies a recording session that includes the ePsych file, its record finds this event by the file's bytes and is filed as a copy of it when the start time and the number of trials agree. Otherwise that record is held for a person (**File as copy** in the Database window).
 
 ## When it is sent
 
-- Never while a session runs. The sender stands down from the moment the trial loop starts until the data are saved.
+- Never while a session runs. The sender stands down from the moment the trial loop starts until the data are saved, or the run has ended in an error.
 - Otherwise, every 15 s, one record at a time. Each try waits at most a few seconds for the server, and after a failure the next try waits longer (from 5 s up to 5 minutes).
 - At once, from the Database window's **Send now**.
 
 Sending a record twice writes it once.
+
+While **Use the lab database on this computer** is off, nothing is recorded, and it is not made up later. A session still open in RunExpt can be recorded by turning it on and pressing **Save Data** again. A weighing must be entered in the database by hand.
 
 ## Turning it on
 
@@ -44,9 +46,15 @@ Sending a record twice writes it once.
 
 A held record waits on this computer, and the Database window lists it, until a person acts on it. Nothing is lost meanwhile.
 
-- **An animal the database does not have.** The Database window's **Assign subjects...** lets you pick the right animal or create it.
+- **An animal the database does not have.** The Database window's **Assign subjects...** lets you pick the right animal. Until the lab has cut over from its master log, new animals are entered there and cannot be created here: the record stays held, and is assigned or released once the animal has arrived in the database.
 - **A data file outside every mapped storage root.** Map or register its root in the Database window.
 - **A weighing corrected after it was sent.** The first weighing stays in the database. EPsych's log names the event; retract it in the lab database app if the second one corrects it.
+- **A record made under another login.** **Send as me** sends it under yours.
+- **A file or folder name the database does not take**: a character outside printable ASCII, one of `< > : " | ? *`, or a name ending in a period or a space. If the session is still open in RunExpt, saving it again under another name (**Save Data**) replaces the held record. Otherwise discard it.
+- **The same file already recorded with another time or number of trials.** Check both values; **File as copy** files the record as a copy.
+- **An unreadable (damaged) record file.** Look at it with **Details**, then discard it.
+
+The client's wiki has more: [Records That Need You](https://github.com/dstolz/CarasLabDB-client/wiki/Records-That-Need-You).
 
 ## Working without the client
 
@@ -81,7 +89,16 @@ R.importSubjects(table2struct(T), ProjectID = 'Detection');
 |---|---|
 | `obj/+labdb/Registry.m` | The adapter and the one door to the client: `epsych.SubjectRegistry` over `labclient` |
 | `obj/+labdb/SessionBundle.m` | The records: a session as a behavior event, a weighing as a husbandry event (`caraslabdb-bundle/2`, tool `epsych`) |
-| `tmp/smoke_test_labdb_registry.m` | End to end over `labclient.FakeBackend`: no server, no Database Toolbox, nothing of yours touched. It also checks that start-up leaves the client off the path and keeps it there, and that a missing submodule only turns the adapter off. It says SKIPPED without the submodule. |
+| `tmp/smoke_test_labdb_registry.m` | End to end over `labclient.FakeBackend`: no server, nothing of yours touched (the Database Toolbox license is still needed). It also checks that start-up leaves the client off the path and keeps it there, and that a missing submodule only turns the adapter off. It says SKIPPED without the submodule. |
+
+A script or test that adds or weighs roster subjects must not put records in a person's outbox. It stands the "none" registry in for the run:
+
+```matlab
+epsych.SubjectRegistry.current(Use = epsych.SubjectRegistry());
+cleanupReg = onCleanup(@() epsych.SubjectRegistry.current(Reset=true));
+```
+
+CI runs `python external/CarasLabDB-client/tools/check_integration.py .` (`.github/workflows/lab-database.yml`).
 
 See also: [epsych_SubjectRegistry.md](../epsych/epsych_SubjectRegistry.md), `external/CarasLabDB-client/INTEGRATING.md`.
 

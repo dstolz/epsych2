@@ -110,6 +110,24 @@ R = labdb.Registry();
 epsych.SubjectRegistry.current(Use = R);
 assert(R.isEnabled() && R.label() == "Lab DB", 'The adapter is enabled');
 
+% --- Help: the three entries, and the client's own pages for two of them
+E = R.helpEntries();
+assert(isequal(string({E.Label}), ["Lab Database Help" "Help: the lamp" "Help: the Database window"]) ...
+    && isequal(string({E.Topic}), ["page" "lamp" "database_window"]), ...
+    'The adapter has the three Help entries every lab program has');
+assert(isfile(fullfile(repo, 'documentation', 'labdb', 'labdb_Registry.md')) ...
+    && endsWith(labdb.Registry.HELP_PAGE, '/documentation/labdb/labdb_Registry.md'), ...
+    'Its own page is the repository''s document about the lab database');
+opened = containers.Map('KeyType', 'double', 'ValueType', 'char');
+restoreBrowser = labclient.Help.useBrowser(@(u) localOpened(opened, u));   % no browser is opened here
+R.openHelp("lamp", []);
+R.openHelp("database_window", []);
+clear restoreBrowser
+assert(opened.Count == 2 && strcmp(opened(1), char(labclient.Help.url("lamp"))) ...
+    && strcmp(opened(2), char(labclient.Help.url("database_window"))) && ~strcmp(opened(1), opened(2)), ...
+    'The lamp and the Database window open the client''s own help');
+fprintf('PASS: the three Help entries; two open the client''s pages\n');
+
 % 1. A session becomes one behavior event -------------------------------
 [RT, CONFIG, dataFile] = localRun(root, 'SUBJ-ID-10');
 epsych.SubjectRegistry.notifySessionSaved(RT, CONFIG, struct('BehaviorGUI', 'cl_GUI', 'SavingFcn', 'ep_SaveDataFcn'));
@@ -349,6 +367,12 @@ names = fieldnames(saved.values);
 for i = 1:numel(names)
     setpref(group, names{i}, saved.values.(names{i}));
 end
+end
+
+function status = localOpened(seen, url)
+% Stands in for the web browser: keeps the address, opens nothing.
+seen(seen.Count + 1) = char(url);
+status = 0;
 end
 
 function localRemoveDir(root)

@@ -266,6 +266,9 @@ self.H.mnu_reg_retire = uimenu(mRegistry, 'Text','Retire &Endpointed Subjects in
     'MenuSelectedFcn', @(~,~) self.registryAction_('retireEndpointed'));
 self.H.mnu_reg_settings = uimenu(mRegistry, 'Text','&Settings...', 'Separator','on', ...
     'MenuSelectedFcn', @(~,~) self.registryAction_('settings'));
+% The registry's own Help entries follow Settings...; updateRegistryView_ lists
+% them (epsych.SubjectRegistry.helpEntries) and keeps what it listed here.
+self.H.regHelpKey = '';
 
 % ---------- Root layout -------------------------------------------------
 g = uigridlayout(f, [3 1]);

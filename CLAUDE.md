@@ -354,6 +354,12 @@ Rules that matter:
   - A method added to the base must be concrete with a safe default (the
     stimbridge rule). `KNOWN_ADAPTERS` lists what the Customize dialog
     offers.
+  - Help is the registry's own: `helpEntries()` (`Label`, `Topic`; none in
+    the base) and `openHelp(topic, parent)`. The manager lists them at the
+    foot of the registry's menu (`updateRegistryView_`, rebuilt only when
+    they change) and core names no page. `labdb.Registry` answers the three
+    entries every lab program has; nothing of it is in RunExpt's Help menu,
+    which must not name a registry a rig never turned on.
   - `epsych.SessionRecord.fromRun(RUNTIME, CONFIG, i)` is the per-subject
     record, built in RunExpt rather than a saving function (which gets
     only RUNTIME, so knows neither the protocol file nor the roster link),
@@ -762,7 +768,7 @@ dialog does not offer it, and nothing else here references it.
 `removePathTree` never removes it (a re-run must not drop a client that
 `useLabClient` loaded, which every toolbox in the MATLAB shares).
 `labdb.Registry.isAvailable` loads it on demand through `useLabClient` with
-`CLIENT_VERSION` (the interface version the adapter is written for, 10) and
+`CLIENT_VERSION` (the interface version the adapter is written for, 23) and
 registers the tool `epsych`; nothing is loaded, probed or sent at start-up or
 by the hooks of a rig that never set the registry up.
 It is the dependency direction that matters: core names it only as a string

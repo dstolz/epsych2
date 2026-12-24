@@ -45,6 +45,8 @@ classdef SubjectRegistry < handle
     %   rep = refreshStatus(registryIds)  - refresh the cache (may contact the server)
     %   W   = sessionWarnings(subjects)   - endpoint / low-weight warnings
     %   openSettings()                    - the adapter's settings window
+    %   E   = helpEntries()               - its Help menu entries (Label, Topic); none
+    %   openHelp(topic, parent)           - open one of them (a web page)
     %
     % Static:
     %   r = current(Use=, Reset=)         - this MATLAB's registry
@@ -110,6 +112,22 @@ classdef SubjectRegistry < handle
         end
 
         function openSettings(~)
+        end
+
+        function E = helpEntries(~)
+            % E = helpEntries()
+            % The registry's Help entries, in menu order: a struct array with
+            % Label (the menu text) and Topic (what openHelp is given). The
+            % Subjects & Projects window lists them at the foot of the
+            % registry's menu. None by default.
+            E = struct('Label', {}, 'Topic', {});
+        end
+
+        function openHelp(~, ~, ~)
+            % openHelp(topic, parent)
+            % Open the help of TOPIC (a Topic of helpEntries); PARENT is the
+            % window that asked, for a message when no browser opens. Must
+            % not throw or wait.
         end
 
         function W = sessionWarnings(obj, subjects)

@@ -22,6 +22,8 @@ classdef FakeSubjectRegistry < epsych.SubjectRegistry
         Filters = {}            % every findSubjects filter, in order
         Refreshed = {}          % every refreshStatus id list, in order
         SettingsOpened (1,1) double = 0
+        HelpEntries = struct('Label', {}, 'Topic', {})   % what helpEntries answers
+        HelpOpened = strings(1, 0)                         % every openHelp topic, in order
         Throw (1,1) logical = false
     end
 
@@ -48,6 +50,15 @@ classdef FakeSubjectRegistry < epsych.SubjectRegistry
 
         function openSettings(obj)
             obj.SettingsOpened = obj.SettingsOpened + 1;
+        end
+
+        function E = helpEntries(obj)
+            obj.check_();
+            E = obj.HelpEntries;
+        end
+
+        function openHelp(obj, topic, ~)
+            obj.HelpOpened(end+1) = string(topic);
         end
 
         function tf = isEnabled(~)

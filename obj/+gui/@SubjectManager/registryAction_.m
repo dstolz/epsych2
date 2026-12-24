@@ -6,6 +6,7 @@ function out = registryAction_(self, action, varargin)
 %
 % Actions:
 %   'settings'          - the registry's own settings window
+%   'help', topic       - one of the registry's Help entries (helpEntries)
 %   'link'              - link the SELECTED row's subject to a registry animal
 %   'linkContext'       - the same for the row the context menu was opened on
 %   'unlink'            - clear the selected subject's link
@@ -36,13 +37,16 @@ running = gui.SessionBrowser.sessionIsRunning(self.RunExpt);
 try
     % Act on the roster as it is now, not as this window last read it: a link
     % made from another rig decides what Import asks the registry for.
-    if ~any(strcmp(action, {'settings', 'guard'})) && ~isempty(self.Roster) && self.Roster.IsBound
+    if ~any(strcmp(action, {'settings', 'help', 'guard'})) && ~isempty(self.Roster) && self.Roster.IsBound
         self.Roster.reload();
     end
 
     switch action
         case 'settings'
             reg.openSettings();
+
+        case 'help'
+            reg.openHelp(string(varargin{1}), fig);
 
         case {'link', 'linkContext'}
             rec = rowFor(strcmp(action, 'linkContext'));

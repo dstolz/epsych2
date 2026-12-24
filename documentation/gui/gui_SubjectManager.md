@@ -312,6 +312,7 @@ The column is read from the registry's cache, so a repaint never waits on the ne
 | **Refresh Status** | Re-reads the registry for every linked subject. Refused while a session runs, because it reads on the trial loop's thread. |
 | **Retire Endpointed Subjects in Project...** | Lists the active members with an endpoint and retires them on confirmation. It is never automatic. |
 | **Settings...** | The registry's own window. |
+| The registry's Help entries | Whatever Help the registry offers, listed below **Settings...**. The lab database's are **Lab Database Help**, **Help: the lamp** and **Help: the Database window**; each opens a web page. A registry that offers none adds nothing. |
 
 **A context-menu item**, *Link to … Subject...*, which acts on the row that was right-clicked.
 

@@ -58,7 +58,7 @@ The client's wiki has more: [Records That Need You](https://github.com/dstolz/Ca
 
 ## Working without the client
 
-- The submodule `external/CarasLabDB-client`, checked out (`git clone --recurse-submodules`, or `git submodule update --init` in the EPsych folder). Nothing is added to the MATLAB path by hand: `epsych_startup` leaves the submodule off the path, and `labdb.Registry` loads it through the client's `useLabClient` when the registry is asked for. Another program's copy of the client already loaded in the same MATLAB is used if its interface is version 10 or later (`labdb.Registry.CLIENT_VERSION`); otherwise `[ok, why] = labdb.Registry.isAvailable()` says which folders clash.
+- The submodule `external/CarasLabDB-client`, checked out (`git clone --recurse-submodules`, or `git submodule update --init` in the EPsych folder). Nothing is added to the MATLAB path by hand: `epsych_startup` leaves the submodule off the path, and `labdb.Registry` loads it through the client's `useLabClient` when the registry is asked for. Another program's copy of the client already loaded in the same MATLAB is used if its interface is version 23 or later (`labdb.Registry.CLIENT_VERSION`; 23 is the first with the client's help pages); otherwise `[ok, why] = labdb.Registry.isAvailable()` says which folders clash.
 - MATLAB R2024b or later with the Database Toolbox, which the client connects through.
 
 Without these, the Customize dialog does not offer the registry (it says why), and EPsych runs as before. A missing submodule is always said as: `The lab database client is missing: run git submodule update --init.`
@@ -69,6 +69,7 @@ The **Lab DB** menu, the lamp and the Lab DB column are described in [gui_Subjec
 
 - What the column shows (an endpoint, or weight as a percentage of baseline) is what the database last told this computer. **Lab DB → Refresh Status** asks again, and is refused during a session.
 - **Baseline weight** is the database's subject variable `baseline weight`. Without it, no percentage is shown.
+- **Help.** The foot of the **Lab DB** menu has **Lab Database Help** (this page), **Help: the lamp** and **Help: the Database window** (the client's own wiki), as in every lab program. The client's page about the lamp describes its own lamp, which reads `Database: ...`; the lamp here reads `Lab DB: ...` with the same four state words (off, connected, offline, attention), and differs in its colors and in what it counts as waiting.
 
 ## In scripts
 
@@ -104,6 +105,6 @@ See also: [epsych_SubjectRegistry.md](../epsych/epsych_SubjectRegistry.md), `ext
 
 The client's `INTEGRATING.md`, "One shape for every program", says how the door, the lamp, the menu entry and the records are to look in every lab program. EPsych follows it in what a record says and when it is sent. It differs in three places, because here the database sits behind `epsych.SubjectRegistry`, an interface any registry implements, and EPsych is used by labs that have none:
 
-- **The door's names.** The adapter keeps the interface's method names: `isAvailable` (the guide's `available`), `openSettings` (`openWindow`), `sessionRunning(true/false)` (`suspend`), `sessionSaved` and `weightMeasured` (`record<What>`).
-- **The lamp.** The state is shown by the Subjects & Projects window from `status()`, not by the client's lamp in RunExpt's status bar, and there is no **Lab Database...** entry in a File menu: the Database window opens from **Customize → Subject Registry → Settings...** and from the Subjects & Projects window.
+- **The door's names.** The adapter keeps the interface's method names: `isAvailable` (the guide's `available`), `openSettings` (`openWindow`), `openHelp` with `helpEntries` (`openHelp`), `sessionRunning(true/false)` (`suspend`), `sessionSaved` and `weightMeasured` (`record<What>`).
+- **The lamp.** The state is shown by the Subjects & Projects window from `status()`, not by the client's lamp in RunExpt's status bar, and there is no **Lab Database...** entry in a File menu: the Database window opens from **Customize → Subject Registry → Settings...** and from the Subjects & Projects window. The three Help entries are in that window's **Lab DB** menu, not in a Help menu: RunExpt's Help must not name a registry a rig never turned on.
 - **Without the client** nothing is shown at all, rather than a grey button: a rig that never turned the registry on must not see it.

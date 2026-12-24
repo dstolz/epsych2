@@ -85,7 +85,23 @@ assert(contains(col(names == "G002"), "62% of baseline"), 'A low weight is shown
 assert(col(names == "SUBJ-ID-3") == string(char(8212)), 'An unlinked subject shows a dash');
 mgr.H.btnRegistry.ButtonPushedFcn(mgr.H.btnRegistry, []);
 assert(F.SettingsOpened == 1, 'The lamp opens the registry settings');
-fprintf('PASS: lamp, menu and column follow the registry; flags are shown\n');
+assert(isempty(localHelpItems(mgr)), 'A registry with no Help entries adds none to its menu');
+F.HelpEntries = struct('Label', {'Fake DB Help', 'Help: the lamp'}, 'Topic', {'page', 'lamp'});
+mgr.refresh();
+items = localHelpItems(mgr);
+kids = flipud(mgr.H.mnu_registry.Children);      % top to bottom
+assert(isequal(string({items.Text}), ["Fake DB Help" "Help: the lamp"]) && isequal(kids(end-1:end), items) ...
+    && kids(end-2) == mgr.H.mnu_reg_settings && strcmp(items(1).Separator, 'on'), ...
+    'The registry''s Help entries are listed after Settings..., in its order');
+localMenu(items(2));
+assert(isequal(F.HelpOpened, "lamp"), 'A Help entry opens its own topic');
+mgr.refresh();
+assert(isequal(localHelpItems(mgr), items), 'A refresh with the same entries rebuilds nothing');
+F.HelpEntries = F.HelpEntries(1);
+mgr.refresh();
+items = localHelpItems(mgr);
+assert(isscalar(items) && strcmp(items.Text, 'Fake DB Help'), 'The entries follow the registry');
+fprintf('PASS: lamp, menu, Help entries and column follow the registry; flags are shown\n');
 
 % 3. Link and unlink ------------------------------------------------------
 rowC = find(names == "SUBJ-ID-3");
@@ -198,6 +214,12 @@ end
 
 function localMenu(item)
 item.MenuSelectedFcn(item, []);
+end
+
+function items = localHelpItems(mgr)
+% The registry menu's Help entries, top to bottom.
+kids = flipud(mgr.H.mnu_registry.Children);
+items = kids(strcmp({kids.Tag}, 'SubjectManager_RegistryHelp'));
 end
 
 function localAnswerList(k)

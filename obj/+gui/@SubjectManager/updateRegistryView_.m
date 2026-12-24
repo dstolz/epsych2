@@ -8,6 +8,8 @@ function updateRegistryView_(self)
 % window is the one it was before the registry existed. The lamp's text is the
 % registry's own status (cheap by contract -- no network), and it opens the
 % registry's settings window, where a record that needs a person is resolved.
+% The registry's Help entries (helpEntries) are listed at the foot of its menu,
+% rebuilt only when the registry or its entries change.
 %
 % See also: epsych.SubjectRegistry, gui.SubjectManager.registryAction_
 
@@ -29,6 +31,30 @@ self.H.rosterGrid.ColumnWidth{2} = 'fit';
 label = char(reg.label());
 self.H.mnu_registry.Text = label;
 self.H.cmnu_reg_link.Text = sprintf('Link to %s Subject...', label);
+
+% The registry's own Help entries, after Settings... Whatever it answers, the
+% rest of the menu stays as it is.
+try
+    entries = reg.helpEntries();
+    labels = string({entries.Label});
+    topics = string({entries.Topic});
+    labels(ismissing(labels)) = "";     % char(<missing>) below would be an error
+    topics(ismissing(topics)) = "";
+catch ME
+    vprintf(0, 1, ME);
+    labels = strings(1, 0);
+    topics = strings(1, 0);
+end
+key = char(strjoin([string(class(reg)), labels, topics], '|'));
+if ~strcmp(self.H.regHelpKey, key)
+    delete(findobj(self.H.mnu_registry, 'Tag', 'SubjectManager_RegistryHelp'));
+    for k = 1:numel(labels)
+        topic = topics(k);
+        uimenu(self.H.mnu_registry, 'Text', char(labels(k)), 'Tag', 'SubjectManager_RegistryHelp', ...
+            'Separator', onoff(k == 1), 'MenuSelectedFcn', @(~,~) self.registryAction_('help', topic));
+    end
+    self.H.regHelpKey = key;
+end
 
 try
     st = reg.status();

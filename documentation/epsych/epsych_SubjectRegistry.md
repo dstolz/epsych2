@@ -44,6 +44,7 @@ An adapter subclasses `epsych.SubjectRegistry` and overrides what it supports. E
 - **`subjectStatus` answers from what the adapter holds.** That means a cache with an `AsOf` time per entry. `refreshStatus` is the one call allowed to go and look, and the manager refuses it while a session runs.
 - **`findSubjects(filter)` honours `filter.CacheOnly`.** The manager sets it during a run. `filter.Project` narrows the answer to one registry project.
 - **Nothing throws.**
+- **Help is the registry's own.** `helpEntries()` returns the Help entries it offers (`Label`, `Topic`; none by default) and `openHelp(topic, parent)` opens one, a web page, without throwing or waiting. The manager lists them at the foot of the registry's menu and knows nothing of what they open.
 - **New methods get safe defaults.** A method added to the base class later must be concrete with a safe default, or every adapter becomes unconstructable (the `stimbridge` rule).
 
 The shapes are fixed by `emptyStatus(ids)`, `emptySubjects()` and `emptyProjects()`. `table2struct` of `findSubjects` feeds `importSubjects` directly.

@@ -44,8 +44,11 @@ classdef Registry < epsych.SubjectRegistry
 
     properties (Constant)
         % The version of labclient's interface this adapter is written for
-        % (labclient.Api.Version), given to useLabClient.
-        CLIENT_VERSION = 10
+        % (labclient.Api.Version), given to useLabClient. 23 is the first
+        % with labclient.Help, which openHelp uses.
+        CLIENT_VERSION = 23
+        % EPsych's own page about the lab database (helpEntries' first entry).
+        HELP_PAGE = 'https://github.com/dstolz/epsych2/blob/master/documentation/labdb/labdb_Registry.md'
         % The name EPsych's records and outbox carry (labclient.Sync.registerTool).
         TOOL = labdb.SessionBundle.TOOL
     end
@@ -310,6 +313,37 @@ classdef Registry < epsych.SubjectRegistry
 
         function openSettings(~)
             labclient.Panel.open();
+        end
+
+        function E = helpEntries(~)
+            % The three Help entries every lab program has, worded as the
+            % client's INTEGRATING.md words them: this program's own page,
+            % and the client's pages about its lamp and its Database window.
+            E = struct('Label', {'Lab Database Help', 'Help: the lamp', 'Help: the Database window'}, ...
+                'Topic', {'page', 'lamp', 'database_window'});
+        end
+
+        function openHelp(~, topic, parent)
+            % openHelp(topic, parent)
+            % "page" (the default) opens EPsych's page about the lab database
+            % (HELP_PAGE) in the web browser; "lamp" and "database_window"
+            % open the client's own help (labclient.Help), which says itself,
+            % over PARENT, when no browser opens. Never throws.
+            if nargin < 2, topic = "page"; end
+            if nargin < 3, parent = []; end
+            try
+                topic = string(topic);
+                if isscalar(topic) && any(topic == ["lamp" "database_window"]) && labdb.Registry.isAvailable()
+                    labclient.Help.open(topic, parent);
+                    return
+                end
+                if web(labdb.Registry.HELP_PAGE, '-browser') ~= 0
+                    vprintf(1, 'Lab database: no web browser opened. The page is %s', labdb.Registry.HELP_PAGE);
+                end
+            catch ME
+                vprintf(1, 'Lab database: help could not be opened (%s). The page is %s', ...
+                    ME.message, labdb.Registry.HELP_PAGE);
+            end
         end
     end
 
